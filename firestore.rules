@@ -1,0 +1,1012 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===== Global Helper Primitives =====
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 200 &&
+        id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerified() && request.auth.token.get('email', '').lower() == 'cellcentre157@gmail.com';
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return isVerified() && exists(userDocPath());
+    }
+
+    function userRole() {
+      return hasUserDoc() ? get(userDocPath()).data.role : 'none';
+    }
+
+    function isOwner() {
+      return isBootstrappedOwner() || (hasUserDoc() && userRole() == 'owner');
+    }
+
+    function isWholesaleManager() {
+      return hasUserDoc() && userRole() == 'wholesale_manager';
+    }
+
+    function isRetailManager() {
+      return hasUserDoc() && userRole() == 'retail_manager';
+    }
+
+    function canAccessDivision(division) {
+      return isOwner() ||
+        (division == 'wholesale' && isWholesaleManager()) ||
+        (division == 'retail' && isRetailManager());
+    }
+
+    function staffData() {
+      return get(userDocPath()).data;
+    }
+
+    function docIsActiveStaff(u) {
+      return u.role == 'staff' && u.get('active', true) == true;
+    }
+
+    function docHasFeature(u, feature) {
+      return ('allowedFeatures' in u && feature in u.allowedFeatures) ||
+        (!('allowedFeatures' in u) && (
+          feature in ['overview', 'daily_sheet', 'sales', 'purchases', 'transactions', 'payments', 'suppliers', 'stores', 'reports'] ||
+          (feature == 'rmb_exchange' && u.get('canAccessRmb', false) == true)
+        ));
+    }
+
+    function docHasAnyFeature(u, features) {
+      return ('allowedFeatures' in u && u.allowedFeatures.hasAny(features)) ||
+        (!('allowedFeatures' in u) && (
+          features.hasAny(['overview', 'daily_sheet', 'sales', 'purchases', 'transactions', 'payments', 'suppliers', 'stores', 'reports']) ||
+          ('rmb_exchange' in features && u.get('canAccessRmb', false) == true)
+        ));
+    }
+
+    function isActiveStaff() {
+      return isSignedIn() && exists(userDocPath()) && docIsActiveStaff(staffData());
+    }
+
+    function isValidFeatureList(arr) {
+      return arr is list &&
+        arr.size() <= 12 &&
+        arr.hasOnly([
+          'overview', 'daily_sheet', 'sales', 'purchases', 'transactions',
+          'payments', 'rmb_exchange', 'suppliers', 'employees', 'stores', 'warehouse', 'reports'
+        ]);
+    }
+
+    function staffAccessLevel() {
+      return isActiveStaff() ? staffData().get('accessLevel', 'view') : 'none';
+    }
+
+    function staffCanEdit() {
+      return isActiveStaff() && staffAccessLevel() == 'edit';
+    }
+
+    function staffHasFeature(feature) {
+      return isActiveStaff() && docHasFeature(staffData(), feature);
+    }
+
+    function staffHasAnyFeature(features) {
+      return isActiveStaff() && docHasAnyFeature(staffData(), features);
+    }
+
+    function staffHasStoreAndAnyFeature(storeId, features) {
+      return isActiveStaff() &&
+        storeId in staffData().assignedStores &&
+        docHasAnyFeature(staffData(), features);
+    }
+
+    function staffCanAccessRmb() {
+      return staffHasFeature('rmb_exchange');
+    }
+
+    function staffCanAccessWarehouse() {
+      return staffHasFeature('warehouse');
+    }
+
+    function staffHasStore(storeId) {
+      return isActiveStaff() && storeId in staffData().assignedStores;
+    }
+
+    function staffEmployeeScope() {
+      return isActiveStaff() ? staffData().get('employeeScope', 'none') : 'none';
+    }
+
+    function staffLinkedEmployeeName() {
+      return isActiveStaff() ? staffData().get('linkedEmployeeName', '') : '';
+    }
+
+    function staffCanViewAllEmployees() {
+      return isActiveStaff() && docHasFeature(staffData(), 'employees') && staffData().get('employeeScope', 'none') == 'all';
+    }
+
+    function staffCanUseOwnEmployees() {
+      return isActiveStaff() && docHasFeature(staffData(), 'employees') && staffData().get('employeeScope', 'none') == 'self';
+    }
+
+    function staffCanViewOwnEmployeeRecord(data) {
+      return staffCanUseOwnEmployees() &&
+        data.category == 'employees' && (
+          data.get('employeeUid', '') == request.auth.uid ||
+          (staffLinkedEmployeeName() != '' && data.employeeName == staffLinkedEmployeeName())
+        );
+    }
+
+    function staffCanAccessOperationalCategory(cat) {
+      return cat in ['sales', 'purchases', 'transactions', 'payments'] && staffHasFeature(cat);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNum(val) {
+      return (val is int || val is float) && val >= -1000000000 && val <= 1000000000;
+    }
+
+    function isValidStoreList(arr) {
+      return arr is list && arr.size() <= 30 && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
+    }
+
+    // ===== Entity Validation Blueprints =====
+    function isValidWorkspaceConfig(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerEmail', 'businessName', 'currencyCode', 'currencySymbol', 'activeYear', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'ownerEmail', 'businessName', 'currencyCode', 'currencySymbol', 'activeYear', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.ownerEmail, 3, 200) &&
+        isValidString(data.businessName, 1, 120) &&
+        isValidString(data.currencyCode, 3, 6) &&
+        isValidString(data.currencySymbol, 1, 10) &&
+        data.activeYear is int && data.activeYear >= 2000 && data.activeYear <= 2100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'divisionScope', 'assignedStores', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'username', 'displayName', 'role', 'accessLevel',
+          'divisionScope', 'assignedStores', 'allowedFeatures', 'employeeScope',
+          'linkedEmployeeName', 'canAccessRmb', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 200) &&
+        (!('username' in data) || isValidString(data.username, 2, 60)) &&
+        isValidString(data.displayName, 1, 120) &&
+        data.role in ['owner', 'wholesale_manager', 'retail_manager', 'staff', 'pending'] &&
+        (!('accessLevel' in data) || data.accessLevel in ['view', 'edit', 'full']) &&
+        data.divisionScope in ['all', 'wholesale', 'retail', 'stores', 'none'] &&
+        isValidStoreList(data.assignedStores) &&
+        (!('allowedFeatures' in data) || isValidFeatureList(data.allowedFeatures)) &&
+        (!('employeeScope' in data) || data.employeeScope in ['none', 'self', 'all']) &&
+        (!('linkedEmployeeName' in data) || isValidString(data.linkedEmployeeName, 0, 120)) &&
+        (!('canAccessRmb' in data) || data.canAccessRmb is bool) &&
+        (!('active' in data) || data.active is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStore(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'division', 'location', 'managerName', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'division', 'location', 'managerName', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.name, 1, 120) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.location, 0, 200) &&
+        isValidString(data.managerName, 0, 120) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'category', 'division',
+          'dateIso', 'year', 'monthKey', 'amount', 'quantity', 'unitPrice',
+          'party', 'item', 'paymentMethod', 'employeeName',
+          'moneyTaken', 'moneyRepaid', 'moneyOwed', 'status',
+          'reference', 'notes', 'source', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'category', 'division',
+          'dateIso', 'year', 'monthKey', 'amount', 'quantity', 'unitPrice',
+          'party', 'item', 'paymentMethod', 'employeeName', 'employeeUid',
+          'moneyTaken', 'moneyRepaid', 'moneyOwed', 'status',
+          'reference', 'notes', 'source', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidId(data.storeId) &&
+        isValidString(data.storeName, 1, 120) &&
+        data.category in ['sales', 'purchases', 'transactions', 'payments', 'employees'] &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.dateIso, 10, 10) &&
+        data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.year is int && data.year >= 1990 && data.year <= 2100 &&
+        isValidString(data.monthKey, 7, 7) &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        isValidNum(data.amount) &&
+        isValidNum(data.quantity) &&
+        isValidNum(data.unitPrice) &&
+        isValidString(data.party, 0, 160) &&
+        isValidString(data.item, 0, 240) &&
+        isValidString(data.paymentMethod, 0, 60) &&
+        isValidString(data.employeeName, 0, 120) &&
+        (!('employeeUid' in data) || (isValidString(data.employeeUid, 0, 128) && data.employeeUid.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        isValidNum(data.moneyTaken) &&
+        isValidNum(data.moneyRepaid) &&
+        isValidNum(data.moneyOwed) &&
+        data.status in ['Paid', 'Pending', 'Partial', 'Overdue', 'Settled'] &&
+        isValidString(data.reference, 0, 100) &&
+        isValidString(data.notes, 0, 500) &&
+        data.source in ['app', 'sheets_import'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidImportBatch(data) {
+      return data.keys().hasAll([
+          'ownerId', 'spreadsheetId', 'spreadsheetName', 'sheetTitle',
+          'category', 'division', 'storeName', 'recordsImported', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'spreadsheetId', 'spreadsheetName', 'sheetTitle',
+          'category', 'division', 'storeName', 'recordsImported', 'createdAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.spreadsheetId, 1, 128) &&
+        isValidString(data.spreadsheetName, 1, 200) &&
+        isValidString(data.sheetTitle, 1, 200) &&
+        data.category in ['sales', 'purchases', 'transactions', 'payments', 'employees'] &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.storeName, 1, 120) &&
+        data.recordsImported is int && data.recordsImported >= 0 && data.recordsImported <= 50000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRoleInvite(data) {
+      return data.keys().hasAll([
+          'ownerId', 'email', 'displayName', 'role', 'divisionScope', 'assignedStores', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'email', 'displayName', 'role', 'divisionScope', 'assignedStores', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidEmailId(data.email) &&
+        isValidString(data.displayName, 1, 120) &&
+        data.role in ['owner', 'wholesale_manager', 'retail_manager'] &&
+        data.divisionScope in ['all', 'wholesale', 'retail'] &&
+        isValidStoreList(data.assignedStores) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailySheetRow(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'division', 'dateIso', 'year', 'monthKey',
+          'netCash', 'cardSale', 'eftSale', 'totalSale', 'tillCashOut', 'expense', 'expenseDetails',
+          'stockTransferIn', 'purchases', 'cashIn', 'cashOut', 'remarks', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'division', 'dateIso', 'year', 'monthKey',
+          'netCash', 'cardSale', 'eftSale', 'totalSale', 'tillCashOut', 'expense', 'expenseDetails',
+          'stockTransferIn', 'purchases', 'cashIn', 'cashOut', 'remarks', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidId(data.storeId) &&
+        isValidString(data.storeName, 1, 120) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.dateIso, 10, 10) &&
+        data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.year is int && data.year >= 1990 && data.year <= 2100 &&
+        isValidString(data.monthKey, 7, 7) &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        isValidNum(data.netCash) &&
+        isValidNum(data.cardSale) &&
+        isValidNum(data.eftSale) &&
+        isValidNum(data.totalSale) &&
+        isValidNum(data.tillCashOut) &&
+        isValidNum(data.expense) &&
+        isValidString(data.expenseDetails, 0, 300) &&
+        isValidNum(data.stockTransferIn) &&
+        isValidNum(data.purchases) &&
+        isValidNum(data.cashIn) &&
+        isValidNum(data.cashOut) &&
+        isValidString(data.remarks, 0, 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailySheetSummary(data) {
+      return data.keys().hasAll([
+          'ownerId', 'storeId', 'storeName', 'division', 'monthKey',
+          'openingCash', 'rent', 'otherExpenses', 'stockValue', 'balanceReceivable', 'balancePayable', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'storeId', 'storeName', 'division', 'monthKey',
+          'openingCash', 'rent', 'otherExpenses', 'stockValue', 'balanceReceivable', 'balancePayable', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.storeId) &&
+        isValidString(data.storeName, 1, 120) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.monthKey, 7, 7) &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        isValidNum(data.openingCash) &&
+        isValidNum(data.rent) &&
+        isValidNum(data.otherExpenses) &&
+        isValidNum(data.stockValue) &&
+        isValidNum(data.balanceReceivable) &&
+        isValidNum(data.balancePayable) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRmbLedgerEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'agentName', 'dateIso', 'year', 'monthKey', 'entryType',
+          'description', 'randAmount', 'exchangeRate', 'rmbIn', 'takenRmb', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'agentName', 'dateIso', 'entryTime', 'year', 'monthKey', 'entryType',
+          'foreignCurrency', 'description', 'randAmount', 'exchangeRate', 'rmbIn', 'pkrAmount', 'takenRmb',
+          'sourceStoreId', 'sourceStoreName', 'linkedDailySheetId', 'linkedCashOutAmount',
+          'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidString(data.agentName, 1, 80) &&
+        isValidString(data.dateIso, 10, 10) &&
+        data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('entryTime' in data) || (isValidString(data.entryTime, 0, 8) && data.entryTime.matches('^(\\d{2}:\\d{2}(:\\d{2})?)?$'))) &&
+        data.year is int && data.year >= 1990 && data.year <= 2100 &&
+        isValidString(data.monthKey, 7, 7) &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        data.entryType in ['deposit', 'payout', 'opening'] &&
+        (!('foreignCurrency' in data) || data.foreignCurrency in ['RMB', 'PKR']) &&
+        isValidString(data.description, 1, 200) &&
+        isValidNum(data.randAmount) &&
+        isValidNum(data.exchangeRate) &&
+        isValidNum(data.rmbIn) &&
+        (!('pkrAmount' in data) || isValidNum(data.pkrAmount)) &&
+        isValidNum(data.takenRmb) &&
+        (!('sourceStoreId' in data) || (isValidString(data.sourceStoreId, 0, 128) && data.sourceStoreId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('sourceStoreName' in data) || isValidString(data.sourceStoreName, 0, 120)) &&
+        (!('linkedDailySheetId' in data) || (isValidString(data.linkedDailySheetId, 0, 128) && data.linkedDailySheetId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('linkedCashOutAmount' in data) || isValidNum(data.linkedCashOutAmount)) &&
+        isValidString(data.notes, 0, 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'name', 'contactName', 'phone', 'country',
+          'currency', 'notes', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'name', 'contactName', 'phone', 'country',
+          'currency', 'notes', 'active', 'enerpizeId', 'enerpizeSyncedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.contactName, 0, 120) &&
+        isValidString(data.phone, 0, 60) &&
+        isValidString(data.country, 0, 80) &&
+        data.currency in ['ZAR', 'RMB', 'USD', 'OTHER'] &&
+        isValidString(data.notes, 0, 300) &&
+        data.active is bool &&
+        (!('enerpizeId' in data) || (isValidString(data.enerpizeId, 0, 64) && data.enerpizeId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('enerpizeSyncedAt' in data) || (isValidString(data.enerpizeSyncedAt, 0, 10) && data.enerpizeSyncedAt.matches('^(\\d{4}-\\d{2}-\\d{2})?$'))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRmbAgent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'name', 'notes', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'name', 'sheetFormat', 'notes', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidString(data.name, 1, 80) &&
+        (!('sheetFormat' in data) || data.sheetFormat in ['rmb_balance', 'rand_balance']) &&
+        isValidString(data.notes, 0, 200) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWarehouseEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'dateIso', 'year', 'monthKey', 'entryType',
+          'branchId', 'branchName', 'poReference', 'supplierName', 'description',
+          'costAmount', 'markupPercent', 'markupAmount', 'totalAmount',
+          'paymentMethod', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'dateIso', 'year', 'monthKey', 'entryType',
+          'branchId', 'branchName', 'poReference', 'supplierName', 'description',
+          'costAmount', 'markupPercent', 'markupAmount', 'totalAmount',
+          'paymentMethod', 'expenseCategory', 'sourceStoreId', 'sourceStoreName',
+          'targetStoreId', 'targetStoreName', 'linkedDailySheetId',
+          'linkedDailySheetField', 'linkedDailySheetAmount', 'linkedRmbAgent',
+          'linkedRmbEntryId', 'linkedRmbAmount', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidString(data.dateIso, 10, 10) &&
+        data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.year is int && data.year >= 1990 && data.year <= 2100 &&
+        isValidString(data.monthKey, 7, 7) &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        data.entryType in ['opening', 'po_china', 'po_local', 'transfer_out', 'branch_payment', 'other_payment', 'other_charge', 'branch_expense'] &&
+        isValidString(data.branchId, 0, 128) &&
+        data.branchId.matches('^[a-zA-Z0-9_\\-]*$') &&
+        isValidString(data.branchName, 0, 120) &&
+        isValidString(data.poReference, 0, 100) &&
+        isValidString(data.supplierName, 0, 120) &&
+        isValidString(data.description, 1, 200) &&
+        isValidNum(data.costAmount) &&
+        isValidNum(data.markupPercent) &&
+        data.markupPercent >= 0 && data.markupPercent <= 100 &&
+        isValidNum(data.markupAmount) &&
+        isValidNum(data.totalAmount) &&
+        isValidString(data.paymentMethod, 0, 60) &&
+        (!('expenseCategory' in data) || isValidString(data.expenseCategory, 0, 60)) &&
+        (!('sourceStoreId' in data) || (isValidString(data.sourceStoreId, 0, 128) && data.sourceStoreId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('sourceStoreName' in data) || isValidString(data.sourceStoreName, 0, 120)) &&
+        (!('targetStoreId' in data) || (isValidString(data.targetStoreId, 0, 128) && data.targetStoreId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('targetStoreName' in data) || isValidString(data.targetStoreName, 0, 120)) &&
+        (!('linkedDailySheetId' in data) || (isValidString(data.linkedDailySheetId, 0, 128) && data.linkedDailySheetId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('linkedDailySheetField' in data) || data.linkedDailySheetField in ['', 'cashIn', 'cashOut']) &&
+        (!('linkedDailySheetAmount' in data) || isValidNum(data.linkedDailySheetAmount)) &&
+        (!('linkedRmbAgent' in data) || isValidString(data.linkedRmbAgent, 0, 80)) &&
+        (!('linkedRmbEntryId' in data) || (isValidString(data.linkedRmbEntryId, 0, 128) && data.linkedRmbEntryId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('linkedRmbAmount' in data) || isValidNum(data.linkedRmbAmount)) &&
+        isValidString(data.notes, 0, 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPiRecEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'dateIso', 'year', 'monthKey', 'entryType',
+          'supplierId', 'supplierName', 'currency', 'piReference', 'containerRef',
+          'shipmentStatus', 'description', 'amount', 'receivedAmount',
+          'paymentMethod', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'dateIso', 'year', 'monthKey', 'entryType',
+          'supplierId', 'supplierName', 'currency', 'piReference', 'containerRef',
+          'shipmentStatus', 'description', 'amount', 'receivedAmount',
+          'paymentMethod', 'sourceStoreId', 'sourceStoreName',
+          'linkedDailySheetId', 'linkedCashOutAmount',
+          'linkedRmbAgent', 'linkedRmbEntryId', 'linkedRmbAmount',
+          'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidString(data.dateIso, 10, 10) &&
+        data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.year is int && data.year >= 1990 && data.year <= 2100 &&
+        isValidString(data.monthKey, 7, 7) &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        data.entryType in ['opening', 'pi_invoice', 'payment', 'adjustment'] &&
+        isValidString(data.supplierId, 0, 128) &&
+        data.supplierId.matches('^[a-zA-Z0-9_\\-]*$') &&
+        isValidString(data.supplierName, 1, 120) &&
+        data.currency in ['ZAR', 'RMB', 'USD', 'OTHER'] &&
+        isValidString(data.piReference, 0, 100) &&
+        isValidString(data.containerRef, 0, 100) &&
+        data.shipmentStatus in ['shipped', 'partial', 'received'] &&
+        isValidString(data.description, 1, 200) &&
+        isValidNum(data.amount) &&
+        isValidNum(data.receivedAmount) &&
+        isValidString(data.paymentMethod, 0, 60) &&
+        (!('sourceStoreId' in data) || (isValidString(data.sourceStoreId, 0, 128) && data.sourceStoreId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('sourceStoreName' in data) || isValidString(data.sourceStoreName, 0, 120)) &&
+        (!('linkedDailySheetId' in data) || (isValidString(data.linkedDailySheetId, 0, 128) && data.linkedDailySheetId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('linkedCashOutAmount' in data) || isValidNum(data.linkedCashOutAmount)) &&
+        (!('linkedRmbAgent' in data) || isValidString(data.linkedRmbAgent, 0, 80)) &&
+        (!('linkedRmbEntryId' in data) || (isValidString(data.linkedRmbEntryId, 0, 128) && data.linkedRmbEntryId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        (!('linkedRmbAmount' in data) || isValidNum(data.linkedRmbAmount)) &&
+        isValidString(data.notes, 0, 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===== Workspace Config =====
+    match /config/{configId} {
+      allow get: if isValidId(configId) && configId == 'workspace' && (
+        (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        isActiveStaff()
+      );
+      allow list: if false;
+      allow create: if isValidId(configId) && configId == 'workspace' &&
+        isVerified() &&
+        isValidWorkspaceConfig(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(configId) && configId == 'workspace' &&
+        isValidWorkspaceConfig(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'currencyCode', 'currencySymbol', 'activeYear', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // ===== User Profiles & RBAC (PII Isolated) =====
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        (isSignedIn() && request.auth.uid == userId) || isOwner()
+      );
+      allow list: if isOwner();
+      allow create: if isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          // Bootstrapped owner registers themselves as owner
+          (isVerified() && request.auth.uid == userId && isBootstrappedOwner() && incoming().role == 'owner' && incoming().divisionScope == 'all') ||
+          // Owner provisions a username+PIN staff account directly
+          (isOwner() && incoming().role == 'staff') ||
+          // Pre-invited user automatically receives their Owner-assigned role
+          (isVerified() && request.auth.uid == userId &&
+            exists(/databases/$(database)/documents/roleInvites/$(request.auth.token.email.lower())) &&
+            incoming().role == get(/databases/$(database)/documents/roleInvites/$(request.auth.token.email.lower())).data.role &&
+            incoming().divisionScope == get(/databases/$(database)/documents/roleInvites/$(request.auth.token.email.lower())).data.divisionScope &&
+            incoming().assignedStores == get(/databases/$(database)/documents/roleInvites/$(request.auth.token.email.lower())).data.assignedStores) ||
+          // Any other verified Google user may only register as pending (cannot self-assign privileges)
+          (isVerified() && request.auth.uid == userId && incoming().role == 'pending' && incoming().divisionScope == 'none' && incoming().assignedStores.size() == 0)
+        );
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Owner manages roles, division scopes, assigned stores, granular features, employee privacy, accessLevel, RMB access, and active flag
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'username', 'role', 'accessLevel', 'divisionScope',
+            'assignedStores', 'allowedFeatures', 'employeeScope', 'linkedEmployeeName',
+            'canAccessRmb', 'active', 'updatedAt'
+          ])) ||
+          // Tier 2: User updates only their own display name
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(userId) && isOwner() && request.auth.uid != userId;
+    }
+
+    // ===== Stores & Shops Registry =====
+    match /stores/{storeId} {
+      allow get: if isValidId(storeId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        staffHasStore(storeId)
+      );
+      allow list: if isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      );
+      allow create: if isValidId(storeId) &&
+        isVerified() &&
+        isValidStore(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(storeId) &&
+        isValidStore(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'division', 'location', 'managerName', 'active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(storeId) && isOwner();
+    }
+
+    // ===== Unified Ledger Entries =====
+    match /ledgerEntries/{entryId} {
+      allow get: if isValidId(entryId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        (staffHasStore(existing().storeId) && staffCanAccessOperationalCategory(existing().category)) ||
+        (staffHasStore(existing().storeId) && existing().category == 'employees' && staffCanViewAllEmployees()) ||
+        staffCanViewOwnEmployeeRecord(existing())
+      );
+      allow list: if (isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      )) ||
+      (staffHasStore(existing().storeId) && (
+        (existing().category == 'sales' && staffHasFeature('sales')) ||
+        (existing().category == 'purchases' && staffHasFeature('purchases')) ||
+        (existing().category == 'transactions' && staffHasFeature('transactions')) ||
+        (existing().category == 'payments' && staffHasFeature('payments')) ||
+        (existing().category == 'employees' && staffCanViewAllEmployees())
+      )) ||
+      (staffCanUseOwnEmployees() && existing().category == 'employees' &&
+        staffLinkedEmployeeName() != '' && existing().employeeName == staffLinkedEmployeeName()) ||
+      (staffCanUseOwnEmployees() && existing().category == 'employees' &&
+        existing().employeeUid == request.auth.uid);
+      allow create: if isValidId(entryId) &&
+        isValidLedgerEntry(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() ||
+          (isVerified() && canAccessDivision(incoming().division) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (staffCanEdit() && staffHasStore(incoming().storeId) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId && (
+              staffCanAccessOperationalCategory(incoming().category) ||
+              (incoming().category == 'employees' && staffCanViewAllEmployees())
+            ))
+        );
+      allow update: if isValidId(entryId) &&
+        isValidLedgerEntry(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Owner can edit all mutable fields
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'storeId', 'storeName', 'category', 'division', 'dateIso', 'year', 'monthKey',
+            'amount', 'quantity', 'unitPrice', 'party', 'item', 'paymentMethod',
+            'employeeName', 'employeeUid', 'moneyTaken', 'moneyRepaid', 'moneyOwed', 'status',
+            'reference', 'notes', 'updatedAt'
+          ])) ||
+          // Tier 2: Division managers or edit-enabled store staff update operational fields within their permitted scope
+          (((isVerified() && canAccessDivision(existing().division)) ||
+            (staffCanEdit() && staffHasStore(existing().storeId) && (
+              staffCanAccessOperationalCategory(existing().category) ||
+              (existing().category == 'employees' && staffCanViewAllEmployees())
+            ))) &&
+            incoming().storeId == existing().storeId &&
+            incoming().division == existing().division &&
+            incoming().category == existing().category &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'dateIso', 'year', 'monthKey', 'amount', 'quantity', 'unitPrice',
+              'party', 'item', 'paymentMethod', 'employeeName', 'employeeUid',
+              'moneyTaken', 'moneyRepaid', 'moneyOwed', 'status', 'reference', 'notes', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(entryId) && isOwner();
+    }
+
+    // ===== Google Sheets Import Audit History =====
+    match /imports/{importId} {
+      allow get: if isValidId(importId) && isOwner();
+      allow list: if isOwner();
+      allow create: if isValidId(importId) &&
+        isVerified() &&
+        isValidImportBatch(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(importId) && isOwner();
+    }
+
+    // ===== Role Invites (Pre-assigned Roles by Email) =====
+    match /roleInvites/{inviteId} {
+      allow get: if isValidEmailId(inviteId) && isVerified() && (
+        isOwner() || inviteId == request.auth.token.email.lower()
+      );
+      allow list: if isOwner();
+      allow create: if isValidEmailId(inviteId) &&
+        isVerified() &&
+        isOwner() &&
+        isValidRoleInvite(incoming()) &&
+        incoming().email == inviteId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidEmailId(inviteId) &&
+        isVerified() &&
+        isOwner() &&
+        isValidRoleInvite(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'role', 'divisionScope', 'assignedStores', 'updatedAt'
+        ]);
+      allow delete: if isValidEmailId(inviteId) && isOwner();
+    }
+
+    // ===== Daily Store Cashbook (CCB 2026 Format) =====
+    match /dailySheets/{rowId} {
+      allow get: if isValidId(rowId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        staffHasStoreAndAnyFeature(existing().storeId, ['daily_sheet', 'reports'])
+      );
+      allow list: if (isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      )) || staffHasStoreAndAnyFeature(existing().storeId, ['daily_sheet', 'reports']);
+      allow create: if isValidId(rowId) &&
+        isValidDailySheetRow(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() ||
+          (isVerified() && canAccessDivision(incoming().division) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (staffCanEdit() && staffHasStore(incoming().storeId) && staffHasFeature('daily_sheet') &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId)
+        );
+      allow update: if isValidId(rowId) &&
+        isValidDailySheetRow(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        ((isVerified() && canAccessDivision(existing().division)) ||
+          (staffCanEdit() && staffHasStore(existing().storeId) && staffHasFeature('daily_sheet'))) &&
+        incoming().division == existing().division &&
+        incoming().storeId == existing().storeId &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dateIso', 'year', 'monthKey', 'netCash', 'cardSale', 'eftSale', 'totalSale',
+          'tillCashOut', 'expense', 'expenseDetails', 'stockTransferIn', 'purchases',
+          'cashIn', 'cashOut', 'remarks', 'updatedAt'
+        ]);
+      allow delete: if isValidId(rowId) && isOwner();
+    }
+
+    // ===== Monthly Store Opening & End-of-Month Balances =====
+    match /dailySheetSummaries/{summaryId} {
+      allow get: if isValidId(summaryId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        staffHasStoreAndAnyFeature(existing().storeId, ['daily_sheet', 'reports'])
+      );
+      allow list: if (isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      )) || staffHasStoreAndAnyFeature(existing().storeId, ['daily_sheet', 'reports']);
+      allow create: if isValidId(summaryId) &&
+        isValidDailySheetSummary(incoming()) &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() ||
+          (isVerified() && canAccessDivision(incoming().division) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (staffCanEdit() && staffHasStore(incoming().storeId) && staffHasFeature('daily_sheet') &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId)
+        );
+      allow update: if isValidId(summaryId) &&
+        isValidDailySheetSummary(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().storeId == existing().storeId &&
+        incoming().division == existing().division &&
+        incoming().monthKey == existing().monthKey &&
+        incoming().updatedAt == request.time &&
+        ((isVerified() && canAccessDivision(existing().division)) ||
+          (staffCanEdit() && staffHasStore(existing().storeId) && staffHasFeature('daily_sheet'))) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'openingCash', 'rent', 'otherExpenses', 'stockValue', 'balanceReceivable', 'balancePayable', 'updatedAt'
+        ]);
+      allow delete: if isValidId(summaryId) && isOwner();
+    }
+
+    // ===== Rand <-> RMB Supplier Exchange Ledger =====
+    match /rmbLedger/{entryId} {
+      allow get: if isValidId(entryId) && (
+        (isVerified() && (isOwner() || isWholesaleManager())) ||
+        staffCanAccessRmb()
+      );
+      allow list: if (isVerified() && (isOwner() || isWholesaleManager())) || staffCanAccessRmb();
+      allow create: if isValidId(entryId) &&
+        isValidRmbLedgerEntry(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager())) ||
+          (staffCanAccessRmb() && staffCanEdit())) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(entryId) &&
+        isValidRmbLedgerEntry(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager())) ||
+          (staffCanAccessRmb() && staffCanEdit())) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'agentName', 'dateIso', 'entryTime', 'year', 'monthKey', 'entryType', 'foreignCurrency',
+          'description', 'randAmount', 'exchangeRate', 'rmbIn', 'pkrAmount', 'takenRmb',
+          'sourceStoreId', 'sourceStoreName', 'linkedDailySheetId', 'linkedCashOutAmount',
+          'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(entryId) && isOwner();
+    }
+
+    // ===== Suppliers Directory =====
+    match /suppliers/{supplierId} {
+      allow get: if isValidId(supplierId) && (
+        (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        staffHasAnyFeature(['suppliers', 'purchases', 'rmb_exchange'])
+      );
+      allow list: if (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        staffHasAnyFeature(['suppliers', 'purchases', 'rmb_exchange']);
+      allow create: if isValidId(supplierId) &&
+        isValidSupplier(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+          (staffCanEdit() && staffHasFeature('suppliers'))) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(supplierId) &&
+        isValidSupplier(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+          (staffCanEdit() && staffHasFeature('suppliers'))) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'contactName', 'phone', 'country', 'currency', 'notes', 'active',
+          'enerpizeId', 'enerpizeSyncedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(supplierId) && isOwner();
+    }
+
+    // ===== Persistent Rand <-> RMB Exchange Agents =====
+    match /rmbAgents/{agentId} {
+      allow get: if isValidId(agentId) && (
+        (isVerified() && (isOwner() || isWholesaleManager())) ||
+        staffCanAccessRmb()
+      );
+      allow list: if (isVerified() && (isOwner() || isWholesaleManager())) || staffCanAccessRmb();
+      allow create: if isValidId(agentId) &&
+        isValidRmbAgent(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager())) ||
+          (staffCanAccessRmb() && staffCanEdit())) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(agentId) &&
+        isValidRmbAgent(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager())) ||
+          (staffCanAccessRmb() && staffCanEdit())) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'sheetFormat', 'notes', 'active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(agentId) && isOwner();
+    }
+
+    // ===== A2 Warehouse POs, 7% Branch Transfers & Branch Payments =====
+    match /warehouseLedger/{entryId} {
+      allow get: if isValidId(entryId) && (
+        (isVerified() && (isOwner() || isWholesaleManager())) ||
+        staffCanAccessWarehouse()
+      );
+      allow list: if (isVerified() && (isOwner() || isWholesaleManager())) || staffCanAccessWarehouse();
+      allow create: if isValidId(entryId) &&
+        isValidWarehouseEntry(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager())) ||
+          (staffCanAccessWarehouse() && staffCanEdit())) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(entryId) &&
+        isValidWarehouseEntry(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager())) ||
+          (staffCanAccessWarehouse() && staffCanEdit())) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dateIso', 'year', 'monthKey', 'entryType', 'branchId', 'branchName',
+          'poReference', 'supplierName', 'description', 'costAmount', 'markupPercent',
+          'markupAmount', 'totalAmount', 'paymentMethod', 'expenseCategory',
+          'sourceStoreId', 'sourceStoreName', 'targetStoreId', 'targetStoreName',
+          'linkedDailySheetId', 'linkedDailySheetField', 'linkedDailySheetAmount',
+          'linkedRmbAgent', 'linkedRmbEntryId', 'linkedRmbAmount', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(entryId) && isOwner();
+    }
+
+    // ===== Supplier PI Reconciliation Sheet (PI Rec Sheet) =====
+    match /piRecLedger/{entryId} {
+      allow get: if isValidId(entryId) && (
+        (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        staffHasAnyFeature(['suppliers', 'purchases'])
+      );
+      allow list: if (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        staffHasAnyFeature(['suppliers', 'purchases']);
+      allow create: if isValidId(entryId) &&
+        isValidPiRecEntry(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+          (staffCanEdit() && staffHasFeature('suppliers'))) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(entryId) &&
+        isValidPiRecEntry(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+          (staffCanEdit() && staffHasFeature('suppliers'))) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dateIso', 'year', 'monthKey', 'entryType', 'supplierId', 'supplierName',
+          'currency', 'piReference', 'containerRef', 'shipmentStatus', 'description',
+          'amount', 'receivedAmount', 'paymentMethod', 'sourceStoreId', 'sourceStoreName',
+          'linkedDailySheetId', 'linkedCashOutAmount', 'linkedRmbAgent',
+          'linkedRmbEntryId', 'linkedRmbAmount', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(entryId) && isOwner();
+    }
+  }
+}

@@ -1,0 +1,679 @@
+{
+  "entities": {
+    "WorkspaceConfig": {
+      "title": "WorkspaceConfig",
+      "description": "Global organization preferences and currency settings managed by the Owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "currencyCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 6
+        },
+        "currencySymbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "activeYear": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmail",
+        "businessName",
+        "currencyCode",
+        "currencySymbol",
+        "activeYear",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in user profile and Owner-controlled RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "wholesale_manager", "retail_manager", "staff", "pending"]
+        },
+        "accessLevel": {
+          "type": "string",
+          "enum": ["view", "edit", "full"]
+        },
+        "divisionScope": {
+          "type": "string",
+          "enum": ["all", "wholesale", "retail", "stores", "none"]
+        },
+        "assignedStores": {
+          "type": "array"
+        },
+        "allowedFeatures": {
+          "type": "array"
+        },
+        "employeeScope": {
+          "type": "string",
+          "enum": ["none", "self", "all"]
+        },
+        "linkedEmployeeName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "canAccessRmb": {
+          "type": "boolean"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "divisionScope",
+        "assignedStores",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Store": {
+      "title": "Store",
+      "description": "Master registry of wholesale stores and retail shops.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "division": {
+          "type": "string",
+          "enum": ["wholesale", "retail"]
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "managerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "division",
+        "location",
+        "managerName",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Centralized financial entry for sales, purchases, daily transactions, payments, or employee advances.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "storeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["sales", "purchases", "transactions", "payments", "employees"]
+        },
+        "division": {
+          "type": "string",
+          "enum": ["wholesale", "retail"]
+        },
+        "dateIso": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "year": {
+          "type": "number"
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unitPrice": {
+          "type": "number"
+        },
+        "party": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "item": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "paymentMethod": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "employeeName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "employeeUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "moneyTaken": {
+          "type": "number"
+        },
+        "moneyRepaid": {
+          "type": "number"
+        },
+        "moneyOwed": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Paid", "Pending", "Partial", "Overdue", "Settled"]
+        },
+        "reference": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "source": {
+          "type": "string",
+          "enum": ["app", "sheets_import"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "createdBy",
+        "storeId",
+        "storeName",
+        "category",
+        "division",
+        "dateIso",
+        "year",
+        "monthKey",
+        "amount",
+        "quantity",
+        "unitPrice",
+        "party",
+        "item",
+        "paymentMethod",
+        "employeeName",
+        "moneyTaken",
+        "moneyRepaid",
+        "moneyOwed",
+        "status",
+        "reference",
+        "notes",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ImportBatch": {
+      "title": "ImportBatch",
+      "description": "Audit log for one-time or incremental migrations from Google Sheets.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spreadsheetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "spreadsheetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "sheetTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "enum": ["sales", "purchases", "transactions", "payments", "employees"]
+        },
+        "division": {
+          "type": "string",
+          "enum": ["wholesale", "retail"]
+        },
+        "storeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "recordsImported": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "spreadsheetId",
+        "spreadsheetName",
+        "sheetTitle",
+        "category",
+        "division",
+        "storeName",
+        "recordsImported",
+        "createdAt"
+      ]
+    },
+    "RoleInvite": {
+      "title": "RoleInvite",
+      "description": "Owner-created role pre-assignment keyed by lowercase email so managers automatically receive their role upon Google sign-in.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "wholesale_manager", "retail_manager"] },
+        "divisionScope": { "type": "string", "enum": ["all", "wholesale", "retail"] },
+        "assignedStores": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "displayName", "role", "divisionScope", "assignedStores", "createdAt", "updatedAt"]
+    },
+    "DailySheetRow": {
+      "title": "DailySheetRow",
+      "description": "Daily store cashbook entry matching CCB 2026 columns (Net Cash, Card Sale, EFT, Till Cash Out, Expense, Stock Transfer In, Purchases, Cash In/Out).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "storeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "division": { "type": "string", "enum": ["wholesale", "retail"] },
+        "dateIso": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "year": { "type": "number" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7 },
+        "netCash": { "type": "number" },
+        "cardSale": { "type": "number" },
+        "eftSale": { "type": "number" },
+        "totalSale": { "type": "number" },
+        "tillCashOut": { "type": "number" },
+        "expense": { "type": "number" },
+        "expenseDetails": { "type": "string", "maxLength": 300 },
+        "stockTransferIn": { "type": "number" },
+        "purchases": { "type": "number" },
+        "cashIn": { "type": "number" },
+        "cashOut": { "type": "number" },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "storeId", "storeName", "division", "dateIso", "year", "monthKey",
+        "netCash", "cardSale", "eftSale", "totalSale", "tillCashOut", "expense", "expenseDetails",
+        "stockTransferIn", "purchases", "cashIn", "cashOut", "remarks", "createdAt", "updatedAt"
+      ]
+    },
+    "DailySheetSummary": {
+      "title": "DailySheetSummary",
+      "description": "Monthly opening cash and end-of-month balance figures (Rent, Other Expenses, Stock Value, Receivable, Payable) per store.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "storeId": { "type": "string", "maxLength": 128 },
+        "storeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "division": { "type": "string", "enum": ["wholesale", "retail"] },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7 },
+        "openingCash": { "type": "number" },
+        "rent": { "type": "number" },
+        "otherExpenses": { "type": "number" },
+        "stockValue": { "type": "number" },
+        "balanceReceivable": { "type": "number" },
+        "balancePayable": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "storeId", "storeName", "division", "monthKey",
+        "openingCash", "rent", "otherExpenses", "stockValue", "balanceReceivable", "balancePayable", "updatedAt"
+      ]
+    },
+    "RmbLedgerEntry": {
+      "title": "RmbLedgerEntry",
+      "description": "Multi-currency Rand to RMB supplier payment and exchange agent ledger.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dateIso": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "entryTime": {
+          "type": "string",
+          "maxLength": 8,
+          "pattern": "^(\\d{2}:\\d{2}(:\\d{2})?)?$"
+        },
+        "year": { "type": "number" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7 },
+        "entryType": { "type": "string", "enum": ["deposit", "payout", "opening"] },
+        "foreignCurrency": { "type": "string", "enum": ["RMB", "PKR"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "randAmount": { "type": "number" },
+        "exchangeRate": { "type": "number" },
+        "rmbIn": { "type": "number" },
+        "pkrAmount": { "type": "number" },
+        "takenRmb": { "type": "number" },
+        "sourceStoreId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "sourceStoreName": { "type": "string", "maxLength": 120 },
+        "linkedDailySheetId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "linkedCashOutAmount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "agentName", "dateIso", "year", "monthKey", "entryType",
+        "description", "randAmount", "exchangeRate", "rmbIn", "takenRmb", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Directory of local and overseas suppliers used across purchase invoices and Rand-RMB payouts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "country": { "type": "string", "maxLength": 80 },
+        "currency": { "type": "string", "enum": ["ZAR", "RMB", "USD", "OTHER"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "enerpizeId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "enerpizeSyncedAt": { "type": "string", "maxLength": 10, "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "name", "contactName", "phone", "country",
+        "currency", "notes", "active", "createdAt", "updatedAt"
+      ]
+    },
+    "RmbAgent": {
+      "title": "RmbAgent",
+      "description": "Persistent list of Rand to RMB currency exchange agents (e.g. JOE, TARIQ, etc.) and their preferred sheet layout.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sheetFormat": { "type": "string", "enum": ["rmb_balance", "rand_balance"] },
+        "notes": { "type": "string", "maxLength": 200 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "createdBy", "name", "notes", "active", "createdAt", "updatedAt"]
+    },
+    "WarehouseEntry": {
+      "title": "WarehouseEntry",
+      "description": "A2 Warehouse ledger for China/local purchase orders, 7% marked-up transfers to wholesale branches, branch payments, and opening balances.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateIso": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "year": { "type": "number" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "entryType": {
+          "type": "string",
+          "enum": ["opening", "po_china", "po_local", "transfer_out", "branch_payment", "other_payment", "other_charge", "branch_expense"]
+        },
+        "branchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "branchName": { "type": "string", "maxLength": 120 },
+        "poReference": { "type": "string", "maxLength": 100 },
+        "supplierName": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "costAmount": { "type": "number" },
+        "markupPercent": { "type": "number" },
+        "markupAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "expenseCategory": { "type": "string", "maxLength": 60 },
+        "sourceStoreId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "sourceStoreName": { "type": "string", "maxLength": 120 },
+        "targetStoreId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "targetStoreName": { "type": "string", "maxLength": 120 },
+        "linkedDailySheetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "linkedDailySheetField": { "type": "string", "enum": ["", "cashIn", "cashOut"] },
+        "linkedDailySheetAmount": { "type": "number" },
+        "linkedRmbAgent": { "type": "string", "maxLength": 80 },
+        "linkedRmbEntryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "linkedRmbAmount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "dateIso", "year", "monthKey", "entryType",
+        "branchId", "branchName", "poReference", "supplierName", "description",
+        "costAmount", "markupPercent", "markupAmount", "totalAmount",
+        "paymentMethod", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "PiRecEntry": {
+      "title": "PiRecEntry",
+      "description": "Supplier PI Reconciliation Sheet (PI Rec Sheet) recording full shipped Proforma Invoices, split-container tracking, and supplier payments made from this app.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateIso": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "year": { "type": "number" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "entryType": { "type": "string", "enum": ["opening", "pi_invoice", "payment", "adjustment"] },
+        "supplierId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "currency": { "type": "string", "enum": ["ZAR", "RMB", "USD", "OTHER"] },
+        "piReference": { "type": "string", "maxLength": 100 },
+        "containerRef": { "type": "string", "maxLength": 100 },
+        "shipmentStatus": { "type": "string", "enum": ["shipped", "partial", "received"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "amount": { "type": "number" },
+        "receivedAmount": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "sourceStoreId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "sourceStoreName": { "type": "string", "maxLength": 120 },
+        "linkedDailySheetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "linkedCashOutAmount": { "type": "number" },
+        "linkedRmbAgent": { "type": "string", "maxLength": 80 },
+        "linkedRmbEntryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "linkedRmbAmount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "dateIso", "year", "monthKey", "entryType",
+        "supplierId", "supplierName", "currency", "piReference", "containerRef",
+        "shipmentStatus", "description", "amount", "receivedAmount",
+        "paymentMethod", "notes", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/config/{configId}": {
+      "schema": { "$ref": "#/entities/WorkspaceConfig" },
+      "description": "Singleton workspace settings document at /config/workspace."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing PII (email) and Owner-managed RBAC role assignments."
+    },
+    "/roleInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/RoleInvite" },
+      "description": "Pre-assigned roles by email address managed by the Owner."
+    },
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Wholesale stores and retail shops directory."
+    },
+    "/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Suppliers directory for purchases and overseas RMB payouts."
+    },
+    "/rmbAgents/{agentId}": {
+      "schema": { "$ref": "#/entities/RmbAgent" },
+      "description": "Persistent Rand to RMB exchange agents."
+    },
+    "/ledgerEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Unified financial ledger records for 2027 operations and migrated Google Sheets data."
+    },
+    "/dailySheets/{rowId}": {
+      "schema": { "$ref": "#/entities/DailySheetRow" },
+      "description": "Daily store cashbook rows matching CCB 2026."
+    },
+    "/dailySheetSummaries/{summaryId}": {
+      "schema": { "$ref": "#/entities/DailySheetSummary" },
+      "description": "Opening cash and end-of-month balances per store and month."
+    },
+    "/rmbLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/RmbLedgerEntry" },
+      "description": "Rand to RMB currency exchange and Chinese supplier payment ledger."
+    },
+    "/imports/{importId}": {
+      "schema": { "$ref": "#/entities/ImportBatch" },
+      "description": "History of migrated Google Sheets tabs."
+    },
+    "/warehouseLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/WarehouseEntry" },
+      "description": "A2 Warehouse PO receipts, 7% branch transfers, payments, and branch balance sheets."
+    },
+    "/piRecLedger/{entryId}": {
+      "schema": { "$ref": "#/entities/PiRecEntry" },
+      "description": "Supplier PI Reconciliation Sheet entries (full shipped PIs, split containers, and app supplier payments)."
+    }
+  }
+}

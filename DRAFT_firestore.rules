@@ -1,0 +1,342 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===== Global Helper Primitives =====
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerified() && request.auth.token.email == 'cellcentre157@gmail.com';
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return isVerified() && exists(userDocPath());
+    }
+
+    function userRole() {
+      return hasUserDoc() ? get(userDocPath()).data.role : 'none';
+    }
+
+    function isOwner() {
+      return isBootstrappedOwner() || (hasUserDoc() && userRole() == 'owner');
+    }
+
+    function isWholesaleManager() {
+      return hasUserDoc() && userRole() == 'wholesale_manager';
+    }
+
+    function isRetailManager() {
+      return hasUserDoc() && userRole() == 'retail_manager';
+    }
+
+    function canAccessDivision(division) {
+      return isOwner() ||
+        (division == 'wholesale' && isWholesaleManager()) ||
+        (division == 'retail' && isRetailManager());
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNum(val) {
+      return (val is int || val is float) && val >= -1000000000 && val <= 1000000000;
+    }
+
+    function isValidStoreList(arr) {
+      return arr is list && arr.size() <= 20 && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
+    }
+
+    // ===== Entity Validation Blueprints =====
+    function isValidWorkspaceConfig(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerEmail', 'businessName', 'currencyCode', 'currencySymbol', 'activeYear', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'ownerEmail', 'businessName', 'currencyCode', 'currencySymbol', 'activeYear', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.ownerEmail, 3, 200) &&
+        isValidString(data.businessName, 1, 120) &&
+        isValidString(data.currencyCode, 3, 6) &&
+        isValidString(data.currencySymbol, 1, 10) &&
+        data.activeYear is int && data.activeYear >= 2000 && data.activeYear <= 2100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'divisionScope', 'assignedStores', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'divisionScope', 'assignedStores', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 200) &&
+        isValidString(data.displayName, 1, 120) &&
+        data.role in ['owner', 'wholesale_manager', 'retail_manager', 'pending'] &&
+        data.divisionScope in ['all', 'wholesale', 'retail', 'none'] &&
+        isValidStoreList(data.assignedStores) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStore(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'division', 'location', 'managerName', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'division', 'location', 'managerName', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.name, 1, 120) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.location, 0, 200) &&
+        isValidString(data.managerName, 0, 120) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'category', 'division',
+          'dateIso', 'year', 'monthKey', 'amount', 'quantity', 'unitPrice',
+          'party', 'item', 'paymentMethod', 'employeeName',
+          'moneyTaken', 'moneyRepaid', 'moneyOwed', 'status',
+          'reference', 'notes', 'source', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'category', 'division',
+          'dateIso', 'year', 'monthKey', 'amount', 'quantity', 'unitPrice',
+          'party', 'item', 'paymentMethod', 'employeeName',
+          'moneyTaken', 'moneyRepaid', 'moneyOwed', 'status',
+          'reference', 'notes', 'source', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidId(data.storeId) &&
+        isValidString(data.storeName, 1, 120) &&
+        data.category in ['sales', 'purchases', 'transactions', 'payments', 'employees'] &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.dateIso, 10, 10) &&
+        data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.year is int && data.year >= 1990 && data.year <= 2100 &&
+        isValidString(data.monthKey, 7, 7) &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        isValidNum(data.amount) &&
+        isValidNum(data.quantity) &&
+        isValidNum(data.unitPrice) &&
+        isValidString(data.party, 0, 160) &&
+        isValidString(data.item, 0, 240) &&
+        isValidString(data.paymentMethod, 0, 60) &&
+        isValidString(data.employeeName, 0, 120) &&
+        isValidNum(data.moneyTaken) &&
+        isValidNum(data.moneyRepaid) &&
+        isValidNum(data.moneyOwed) &&
+        data.status in ['Paid', 'Pending', 'Partial', 'Overdue', 'Settled'] &&
+        isValidString(data.reference, 0, 100) &&
+        isValidString(data.notes, 0, 500) &&
+        data.source in ['app', 'sheets_import'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidImportBatch(data) {
+      return data.keys().hasAll([
+          'ownerId', 'spreadsheetId', 'spreadsheetName', 'sheetTitle',
+          'category', 'division', 'storeName', 'recordsImported', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'spreadsheetId', 'spreadsheetName', 'sheetTitle',
+          'category', 'division', 'storeName', 'recordsImported', 'createdAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.spreadsheetId, 1, 128) &&
+        isValidString(data.spreadsheetName, 1, 200) &&
+        isValidString(data.sheetTitle, 1, 200) &&
+        data.category in ['sales', 'purchases', 'transactions', 'payments', 'employees'] &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.storeName, 1, 120) &&
+        data.recordsImported is int && data.recordsImported >= 0 && data.recordsImported <= 50000 &&
+        data.createdAt is timestamp;
+    }
+
+    // ===== Workspace Config =====
+    match /config/{configId} {
+      allow get: if isValidId(configId) && configId == 'workspace' && isVerified() && (
+        isOwner() || isWholesaleManager() || isRetailManager()
+      );
+      allow list: if false;
+      allow create: if isValidId(configId) && configId == 'workspace' &&
+        isVerified() &&
+        isValidWorkspaceConfig(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(configId) && configId == 'workspace' &&
+        isValidWorkspaceConfig(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'businessName', 'currencyCode', 'currencySymbol', 'activeYear', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // ===== User Profiles & RBAC (PII Isolated) =====
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (
+        request.auth.uid == userId || isOwner()
+      );
+      allow list: if isOwner();
+      allow create: if isValidId(userId) &&
+        isVerified() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          // Bootstrapped owner registers themselves as owner
+          (request.auth.uid == userId && isBootstrappedOwner() && incoming().role == 'owner' && incoming().divisionScope == 'all') ||
+          // Any other user may only register as pending (cannot self-assign privileges)
+          (request.auth.uid == userId && incoming().role == 'pending' && incoming().divisionScope == 'none' && incoming().assignedStores.size() == 0)
+        );
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Tier 1: Owner manages roles, division scopes, and assigned stores
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'role', 'divisionScope', 'assignedStores', 'updatedAt'
+          ])) ||
+          // Tier 2: User updates only their own display name
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(userId) && isOwner() && request.auth.uid != userId;
+    }
+
+    // ===== Stores & Shops Registry =====
+    match /stores/{storeId} {
+      allow get: if isValidId(storeId) && isVerified() && canAccessDivision(existing().division);
+      allow list: if isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      );
+      allow create: if isValidId(storeId) &&
+        isVerified() &&
+        isValidStore(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(storeId) &&
+        isValidStore(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'division', 'location', 'managerName', 'active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(storeId) && isOwner();
+    }
+
+    // ===== Unified Ledger Entries =====
+    match /ledgerEntries/{entryId} {
+      allow get: if isValidId(entryId) && isVerified() && canAccessDivision(existing().division);
+      allow list: if isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      );
+      allow create: if isValidId(entryId) &&
+        isVerified() &&
+        isValidLedgerEntry(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        canAccessDivision(incoming().division) &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() || incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId
+        );
+      allow update: if isVerified() &&
+        isValidId(entryId) &&
+        isValidLedgerEntry(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        canAccessDivision(existing().division) &&
+        canAccessDivision(incoming().division) && (
+          // Tier 1: Owner can edit all mutable fields
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'storeId', 'storeName', 'category', 'division', 'dateIso', 'year', 'monthKey',
+            'amount', 'quantity', 'unitPrice', 'party', 'item', 'paymentMethod',
+            'employeeName', 'moneyTaken', 'moneyRepaid', 'moneyOwed', 'status',
+            'reference', 'notes', 'updatedAt'
+          ])) ||
+          // Tier 2: Division managers can update operational fields inside their own division
+          (incoming().division == existing().division && incoming().diff(existing()).affectedKeys().hasOnly([
+            'dateIso', 'year', 'monthKey', 'amount', 'quantity', 'unitPrice',
+            'party', 'item', 'paymentMethod', 'employeeName',
+            'moneyTaken', 'moneyRepaid', 'moneyOwed', 'status', 'reference', 'notes', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(entryId) && isOwner();
+    }
+
+    // ===== Google Sheets Import Audit History =====
+    match /imports/{importId} {
+      allow get: if isValidId(importId) && isOwner();
+      allow list: if isOwner();
+      allow create: if isValidId(importId) &&
+        isVerified() &&
+        isValidImportBatch(incoming()) &&
+        isOwner() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(importId) && isOwner();
+    }
+  }
+}

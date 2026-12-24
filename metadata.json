@@ -1,0 +1,6 @@
+{
+  "name": "LedgerGrid",
+  "description": "Centralized Google Sheets hub for wholesale stores and retail shops with role-based dashboards, sales comparisons, employee balances, and automated monthly financial reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
