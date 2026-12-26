@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 
 export interface DropdownOption {
   value: string;
   label: string;
   disabled?: boolean;
+  searchText?: string;
 }
 
 interface DropdownSelectProps {
@@ -20,6 +21,8 @@ interface DropdownSelectProps {
   id?: string;
   name?: string;
   required?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
 }
 
 /**
@@ -40,8 +43,11 @@ export function DropdownSelect({
   id,
   name,
   required,
+  searchable = false,
+  searchPlaceholder = 'Search…',
 }: DropdownSelectProps) {
   const [open, setOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [coords, setCoords] = useState<{
     top: number;
     left: number;
@@ -53,8 +59,21 @@ export function DropdownSelect({
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const selectedOption = options.find((opt) => opt.value === value);
+
+  const filteredOptions = useMemo(() => {
+    if (!searchable) return options;
+    const raw = searchQuery.trim().toLowerCase();
+    if (!raw) return options;
+    const tokens = raw.split(/\s+/).filter(Boolean);
+    return options.filter((opt) => {
+      if (opt.value === '') return false;
+      const hay = `${opt.label} ${opt.searchText || ''} ${opt.value}`.toLowerCase();
+      return tokens.every((tok) => hay.includes(tok));
+    });
+  }, [options, searchable, searchQuery]);
 
   const updatePosition = () => {
     const el = triggerRef.current;
@@ -62,24 +81,39 @@ export function DropdownSelect({
     const rect = el.getBoundingClientRect();
     const spaceBelow = window.innerHeight - rect.bottom - 12;
     const spaceAbove = rect.top - 12;
-    const desiredHeight = Math.min(280, Math.max(options.length * 36 + 12, 48));
-    const openUpward = spaceBelow < Math.min(desiredHeight, 160) && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(120, Math.min(280, openUpward ? spaceAbove : spaceBelow));
-    const width = Math.max(rect.width, 140);
+    const searchBarExtra = searchable ? 44 : 0;
+    const desiredHeight = Math.min(320, Math.max(filteredOptions.length * 36 + 12 + searchBarExtra, 88));
+    const openUpward = spaceBelow < Math.min(desiredHeight, 180) && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(140, Math.min(320, openUpward ? spaceAbove : spaceBelow));
+    const width = Math.max(rect.width, searchable ? 280 : 140);
     const maxLeft = Math.max(8, window.innerWidth - width - 8);
     const left = Math.min(Math.max(8, rect.left), maxLeft);
-    const top = openUpward ? Math.max(8, rect.top - Math.min(desiredHeight, maxHeight) - 4) : rect.bottom + 4;
+    const top = openUpward
+      ? Math.max(8, rect.top - Math.min(desiredHeight, maxHeight) - 4)
+      : rect.bottom + 4;
 
     setCoords({ top, left, width, maxHeight, openUpward });
   };
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSearchQuery('');
+      return;
+    }
     updatePosition();
-    const currentIdx = options.findIndex((opt) => opt.value === value);
+    const currentIdx = filteredOptions.findIndex((opt) => opt.value === value);
     setHighlightedIdx(currentIdx >= 0 ? currentIdx : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, options.length, value]);
+  }, [open, filteredOptions.length, value]);
+
+  useEffect(() => {
+    if (open && searchable) {
+      const t = window.setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 0);
+      return () => window.clearTimeout(t);
+    }
+  }, [open, searchable]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,6 +138,7 @@ export function DropdownSelect({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      const inSearchInput = e.target === searchInputRef.current;
       if (e.key === 'Escape') {
         e.preventDefault();
         setOpen(false);
@@ -111,18 +146,18 @@ export function DropdownSelect({
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         setHighlightedIdx((prev) => {
-          const next = prev < options.length - 1 ? prev + 1 : 0;
-          return next;
+          if (filteredOptions.length === 0) return -1;
+          return prev < filteredOptions.length - 1 ? prev + 1 : 0;
         });
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setHighlightedIdx((prev) => {
-          const next = prev > 0 ? prev - 1 : options.length - 1;
-          return next;
+          if (filteredOptions.length === 0) return -1;
+          return prev > 0 ? prev - 1 : filteredOptions.length - 1;
         });
-      } else if (e.key === 'Enter' || e.key === ' ') {
-        if (highlightedIdx >= 0 && highlightedIdx < options.length) {
-          const opt = options[highlightedIdx];
+      } else if (e.key === 'Enter' || (!inSearchInput && e.key === ' ')) {
+        if (highlightedIdx >= 0 && highlightedIdx < filteredOptions.length) {
+          const opt = filteredOptions[highlightedIdx];
           if (opt && !opt.disabled) {
             e.preventDefault();
             onChange(opt.value);
@@ -147,7 +182,7 @@ export function DropdownSelect({
       document.removeEventListener('keydown', handleKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, options, highlightedIdx, onChange]);
+  }, [open, filteredOptions, highlightedIdx, onChange]);
 
   const handleSelect = (opt: DropdownOption) => {
     if (opt.disabled) return;
@@ -180,7 +215,7 @@ export function DropdownSelect({
         }}
         className={`flex items-center justify-between gap-2 text-left bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-700 focus:ring-1 focus:ring-teal-700/20 disabled:opacity-60 disabled:bg-slate-50 disabled:cursor-not-allowed cursor-pointer transition-colors ${className}`}
       >
-        <span className="truncate">
+        <span className={`truncate ${!selectedOption ? 'text-slate-400' : ''}`}>
           {selectedOption ? selectedOption.label : placeholder}
         </span>
         <ChevronDown
@@ -206,39 +241,63 @@ export function DropdownSelect({
               maxHeight: coords.maxHeight,
               zIndex: 9999,
             }}
-            className={`overflow-y-auto rounded-md bg-white border border-slate-200 shadow-xl py-1 ${menuClassName}`}
+            className={`flex flex-col overflow-hidden rounded-md bg-white border border-slate-200 shadow-xl ${menuClassName}`}
           >
-            {options.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-slate-500">No options</div>
-            ) : (
-              options.map((opt, idx) => {
-                const isSelected = opt.value === value;
-                const isHighlighted = idx === highlightedIdx;
-                return (
-                  <button
-                    key={`${opt.value}-${idx}`}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    disabled={opt.disabled}
-                    onMouseEnter={() => setHighlightedIdx(idx)}
-                    onClick={() => handleSelect(opt)}
-                    className={`w-full px-3 py-2 text-xs text-left flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                      isSelected
-                        ? 'bg-teal-50 text-teal-900 font-semibold'
-                        : isHighlighted
-                        ? 'bg-slate-100 text-slate-900'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span className="truncate">{opt.label}</span>
-                    {isSelected && (
-                      <Check className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-                    )}
-                  </button>
-                );
-              })
+            {searchable && (
+              <div className="p-2 border-b border-slate-100 bg-slate-50/70 shrink-0">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setHighlightedIdx(0);
+                    }}
+                    placeholder={searchPlaceholder}
+                    className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:border-teal-700 focus:ring-1 focus:ring-teal-700/20"
+                  />
+                </div>
+              </div>
             )}
+            <div className="overflow-y-auto py-1 flex-1">
+              {filteredOptions.length === 0 ? (
+                <div className="px-3 py-2 text-xs text-slate-500">
+                  {searchable && searchQuery.trim()
+                    ? `No matches for "${searchQuery.trim()}"`
+                    : 'No options'}
+                </div>
+              ) : (
+                filteredOptions.map((opt, idx) => {
+                  const isSelected = opt.value === value;
+                  const isHighlighted = idx === highlightedIdx;
+                  return (
+                    <button
+                      key={`${opt.value}-${idx}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      disabled={opt.disabled}
+                      onMouseEnter={() => setHighlightedIdx(idx)}
+                      onClick={() => handleSelect(opt)}
+                      className={`w-full px-3 py-2 text-xs text-left flex items-center justify-between gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                        isSelected
+                          ? 'bg-teal-50 text-teal-900 font-semibold'
+                          : isHighlighted
+                          ? 'bg-slate-100 text-slate-900'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="truncate">{opt.label}</span>
+                      {isSelected && (
+                        <Check className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>,
           document.body
         )}

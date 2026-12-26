@@ -8,6 +8,7 @@ import { User } from 'firebase/auth';
 import {
   ArrowLeftRight,
   BarChart3,
+  Boxes,
   CalendarDays,
   Clock,
   CreditCard,
@@ -20,6 +21,7 @@ import {
   Repeat2,
   Shield,
   ShoppingCart,
+  Smartphone,
   Store,
   TrendingUp,
   Truck,
@@ -45,6 +47,29 @@ import {
   loadSuppliers,
   loadWarehouseEntries,
 } from './lib/firestoreStore';
+import {
+  DEFAULT_INVENTORY_SETTINGS,
+  loadPosBranchInventory,
+  loadPosBranchPrices,
+  loadPosCustomModels,
+  loadPosCustomers,
+  loadPosInventorySettings,
+  loadPosProducts,
+  loadPosRepairs,
+  loadPosSales,
+  loadPosStockMovements,
+} from './lib/posStore';
+import {
+  PosBranchInventoryDoc,
+  PosBranchPriceDoc,
+  PosCustomModelDoc,
+  PosCustomerDoc,
+  PosInventorySettingsDoc,
+  PosProductDoc,
+  PosRepairDoc,
+  PosSaleDoc,
+  PosStockMovementDoc,
+} from './types/pos';
 import {
   DailySheetRowDoc,
   DailySheetSummaryDoc,
@@ -91,9 +116,13 @@ import { DropdownSelect } from './components/DropdownSelect';
 import { SuppliersView } from './components/SuppliersView';
 import { WarehouseView } from './components/WarehouseView';
 import { PiRecView } from './components/PiRecView';
+import { PosView } from './components/PosView';
+import { InventoryView } from './components/InventoryView';
 
 type NavView =
   | 'overview'
+  | 'pos'
+  | 'inventory'
   | 'daily_sheet'
   | 'sales'
   | 'purchases'
@@ -131,6 +160,17 @@ export default function App() {
   const [piRecEntries, setPiRecEntries] = useState<PiRecEntryDoc[]>([]);
   const [piRecInitialSupplier, setPiRecInitialSupplier] = useState<string>('');
   const [warehouseEntries, setWarehouseEntries] = useState<WarehouseEntryDoc[]>([]);
+  const [posProducts, setPosProducts] = useState<PosProductDoc[]>([]);
+  const [posBranchPrices, setPosBranchPrices] = useState<PosBranchPriceDoc[]>([]);
+  const [posBranchInventory, setPosBranchInventory] = useState<PosBranchInventoryDoc[]>([]);
+  const [posCustomers, setPosCustomers] = useState<PosCustomerDoc[]>([]);
+  const [posSales, setPosSales] = useState<PosSaleDoc[]>([]);
+  const [posRepairs, setPosRepairs] = useState<PosRepairDoc[]>([]);
+  const [posCustomModels, setPosCustomModels] = useState<PosCustomModelDoc[]>([]);
+  const [posStockMovements, setPosStockMovements] = useState<PosStockMovementDoc[]>([]);
+  const [posInventorySettings, setPosInventorySettings] = useState<PosInventorySettingsDoc>(
+    DEFAULT_INVENTORY_SETTINGS
+  );
   const [importHistory, setImportHistory] = useState<ImportBatchDoc[]>([]);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -140,6 +180,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<NavView>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastNotice, setToastNotice] = useState<string | null>(null);
+  const [showCosts, setShowCosts] = useState(false);
 
   const [newEntryOpen, setNewEntryOpen] = useState(false);
   const [newEntryCategory, setNewEntryCategory] = useState<RecordCategory>('sales');
@@ -163,6 +204,15 @@ export default function App() {
         setSuppliers([]);
         setPiRecEntries([]);
         setWarehouseEntries([]);
+        setPosProducts([]);
+        setPosBranchPrices([]);
+        setPosBranchInventory([]);
+        setPosCustomers([]);
+        setPosSales([]);
+        setPosRepairs([]);
+        setPosCustomModels([]);
+        setPosStockMovements([]);
+        setPosInventorySettings(DEFAULT_INVENTORY_SETTINGS);
         setUsers([]);
         setInvites([]);
         setImportHistory([]);
@@ -257,6 +307,60 @@ export default function App() {
         setPiRecEntries(loadedPiRec);
       } else {
         setPiRecEntries([]);
+      }
+
+      const canLoadPosCore =
+        !isStaff ||
+        effectiveFeats.includes('pos') ||
+        effectiveFeats.includes('pos_catalog') ||
+        effectiveFeats.includes('repairs');
+      const canLoadPosOps =
+        !isStaff || effectiveFeats.includes('pos') || effectiveFeats.includes('repairs');
+
+      if (canLoadPosCore) {
+        const [
+          loadedProducts,
+          loadedPrices,
+          loadedInv,
+          loadedCustomModels,
+          loadedInvSettings,
+          loadedMovements,
+        ] = await Promise.all([
+          loadPosProducts(),
+          loadPosBranchPrices(userProfile.role, assignedIds),
+          loadPosBranchInventory(userProfile.role, assignedIds),
+          loadPosCustomModels(),
+          loadPosInventorySettings(),
+          loadPosStockMovements(userProfile.role, assignedIds),
+        ]);
+        setPosProducts(loadedProducts);
+        setPosBranchPrices(loadedPrices);
+        setPosBranchInventory(loadedInv);
+        setPosCustomModels(loadedCustomModels);
+        setPosInventorySettings(loadedInvSettings);
+        setPosStockMovements(loadedMovements);
+      } else {
+        setPosProducts([]);
+        setPosBranchPrices([]);
+        setPosBranchInventory([]);
+        setPosCustomModels([]);
+        setPosInventorySettings(DEFAULT_INVENTORY_SETTINGS);
+        setPosStockMovements([]);
+      }
+
+      if (canLoadPosOps) {
+        const [loadedCustomers, loadedSales, loadedRepairs] = await Promise.all([
+          loadPosCustomers(userProfile.role, assignedIds),
+          loadPosSales(userProfile.role, assignedIds),
+          loadPosRepairs(userProfile.role, assignedIds),
+        ]);
+        setPosCustomers(loadedCustomers);
+        setPosSales(loadedSales);
+        setPosRepairs(loadedRepairs);
+      } else {
+        setPosCustomers([]);
+        setPosSales([]);
+        setPosRepairs([]);
       }
 
       if (isOwner) {
@@ -367,6 +471,15 @@ export default function App() {
     setSuppliers([]);
     setPiRecEntries([]);
     setWarehouseEntries([]);
+    setPosProducts([]);
+    setPosBranchPrices([]);
+    setPosBranchInventory([]);
+    setPosCustomers([]);
+    setPosSales([]);
+    setPosRepairs([]);
+    setPosCustomModels([]);
+    setPosStockMovements([]);
+    setPosInventorySettings(DEFAULT_INVENTORY_SETTINGS);
     setNeedsAuth(true);
     setActiveRoleOverride(null);
   };
@@ -560,6 +673,8 @@ export default function App() {
     ownerOnly?: boolean;
   }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'pos', label: 'POS & Repairs', icon: Smartphone },
+    { id: 'inventory', label: 'Inventory', icon: Boxes },
     { id: 'daily_sheet', label: 'Daily Store Sheet', icon: CalendarDays },
     { id: 'sales', label: 'Sales Invoices', icon: TrendingUp },
     { id: 'purchases', label: 'Purchases Invoices', icon: ShoppingCart },
@@ -578,6 +693,9 @@ export default function App() {
 
   const visibleNavItems = navItems.filter((item) => {
     if (item.ownerOnly) return effectiveRole === 'owner';
+    if (item.id === 'pos' || item.id === 'inventory') {
+      return canUseFeature('pos') || canUseFeature('pos_catalog') || canUseFeature('repairs');
+    }
     if (item.id === 'employees') return canSeeEmployees;
     if (item.id === 'pi_rec') return canUseFeature('suppliers') || canUseFeature('purchases');
     return canUseFeature(item.id as StaffFeatureKey);
@@ -913,6 +1031,90 @@ export default function App() {
               yearLabel={yearLabel}
               onOpenNewEntry={handleOpenNewEntry}
               onOpenImport={() => setActiveView('import')}
+            />
+          )}
+
+          {visibleNavItems.length > 0 && safeView === 'pos' && (
+            <PosView
+              role={effectiveRole}
+              stores={roleStores}
+              ownerId={config.ownerId || user.uid}
+              businessName={config.businessName}
+              currencySymbol={config.currencySymbol}
+              canAccessPos={canUseFeature('pos')}
+              canAccessCatalog={canUseFeature('pos_catalog')}
+              canAccessRepairs={canUseFeature('repairs')}
+              canEdit={canEdit}
+              products={posProducts}
+              branchPrices={posBranchPrices.filter((p) =>
+                effectiveRole === 'owner' || effectiveRole === 'staff'
+                  ? true
+                  : p.division === (effectiveRole === 'wholesale_manager' ? 'wholesale' : 'retail')
+              )}
+              branchInventory={posBranchInventory.filter((i) =>
+                effectiveRole === 'owner' || effectiveRole === 'staff'
+                  ? true
+                  : i.division === (effectiveRole === 'wholesale_manager' ? 'wholesale' : 'retail')
+              )}
+              customers={posCustomers.filter((c) =>
+                effectiveRole === 'owner' || effectiveRole === 'staff'
+                  ? true
+                  : c.division === (effectiveRole === 'wholesale_manager' ? 'wholesale' : 'retail')
+              )}
+              sales={posSales.filter((s) =>
+                effectiveRole === 'owner' || effectiveRole === 'staff'
+                  ? true
+                  : s.division === (effectiveRole === 'wholesale_manager' ? 'wholesale' : 'retail')
+              )}
+              repairs={posRepairs.filter((r) =>
+                effectiveRole === 'owner' || effectiveRole === 'staff'
+                  ? true
+                  : r.division === (effectiveRole === 'wholesale_manager' ? 'wholesale' : 'retail')
+              )}
+              customModels={posCustomModels}
+              inventorySettings={posInventorySettings}
+              showCosts={showCosts}
+              onToggleShowCosts={() => setShowCosts((v) => !v)}
+              onRefresh={() => loadWorkspaceData(user)}
+              onNotice={setToastNotice}
+              onRequestConfirm={setPendingConfirm}
+            />
+          )}
+
+          {visibleNavItems.length > 0 && safeView === 'inventory' && (
+            <InventoryView
+              role={effectiveRole}
+              stores={roleStores}
+              ownerId={config.ownerId || user.uid}
+              currencySymbol={config.currencySymbol}
+              canEditCatalog={canEdit && canUseFeature('pos_catalog')}
+              products={posProducts}
+              branchPrices={posBranchPrices.filter((p) =>
+                effectiveRole === 'owner' || effectiveRole === 'staff'
+                  ? true
+                  : p.division === (effectiveRole === 'wholesale_manager' ? 'wholesale' : 'retail')
+              )}
+              branchInventory={posBranchInventory.filter((i) =>
+                effectiveRole === 'owner' || effectiveRole === 'staff'
+                  ? true
+                  : i.division === (effectiveRole === 'wholesale_manager' ? 'wholesale' : 'retail')
+              )}
+              sales={posSales.filter((s) =>
+                effectiveRole === 'owner' || effectiveRole === 'staff'
+                  ? true
+                  : s.division === (effectiveRole === 'wholesale_manager' ? 'wholesale' : 'retail')
+              )}
+              stockMovements={posStockMovements.filter((m) =>
+                effectiveRole === 'owner' || effectiveRole === 'staff'
+                  ? true
+                  : m.division === (effectiveRole === 'wholesale_manager' ? 'wholesale' : 'retail')
+              )}
+              inventorySettings={posInventorySettings}
+              showCosts={showCosts}
+              onToggleShowCosts={() => setShowCosts((v) => !v)}
+              onRefresh={() => loadWorkspaceData(user)}
+              onNotice={setToastNotice}
+              onRequestConfirm={setPendingConfirm}
             />
           )}
 

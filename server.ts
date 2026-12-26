@@ -407,6 +407,282 @@ async function startServer() {
     }
   });
 
+  const VALID_REPAIR_STATUSES = new Set([
+    'intake',
+    'diagnosing',
+    'waiting_parts',
+    'in_repair',
+    'ready',
+    'collected',
+    'cancelled',
+  ]);
+
+  const STATUS_LABELS: Record<string, string> = {
+    intake: 'Received / Intake',
+    diagnosing: 'Being Diagnosed',
+    waiting_parts: 'Waiting for Parts',
+    in_repair: 'In Repair',
+    ready: 'Ready for Pickup',
+    collected: 'Collected',
+    cancelled: 'Cancelled',
+  };
+
+  function getWhatsAppConfig(): {
+    configured: boolean;
+    accessToken: string;
+    phoneNumberId: string;
+    apiVersion: string;
+    defaultCountryCode: string;
+    templateName: string;
+    templateLang: string;
+  } {
+    const accessToken = (process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
+    const rawPhoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+    const phoneNumberId = /^\d{5,30}$/.test(rawPhoneId) ? rawPhoneId : '';
+    const rawVersion = (process.env.WHATSAPP_API_VERSION || 'v21.0').trim();
+    const apiVersion = /^v\d{1,2}\.\d{1,2}$/.test(rawVersion) ? rawVersion : 'v21.0';
+    const rawCc = (process.env.WHATSAPP_DEFAULT_COUNTRY_CODE || '27').replace(/\D/g, '');
+    const defaultCountryCode = rawCc.length >= 1 && rawCc.length <= 4 ? rawCc : '27';
+    const rawTpl = (process.env.WHATSAPP_TEMPLATE_NAME || '').trim();
+    const templateName = /^[a-z0-9_]{1,120}$/.test(rawTpl) ? rawTpl : '';
+    const rawLang = (process.env.WHATSAPP_TEMPLATE_LANG || 'en').trim();
+    const templateLang = /^[a-zA-Z_-]{2,10}$/.test(rawLang) ? rawLang : 'en';
+    return {
+      configured: Boolean(accessToken && phoneNumberId),
+      accessToken,
+      phoneNumberId,
+      apiVersion,
+      defaultCountryCode,
+      templateName,
+      templateLang,
+    };
+  }
+
+  function normalizePhoneToE164Digits(rawPhone: string, defaultCc: string): string | null {
+    const trimmed = String(rawPhone || '').trim();
+    if (!trimmed) return null;
+    const hasPlus = trimmed.startsWith('+');
+    let digits = trimmed.replace(/\D/g, '');
+    if (!digits) return null;
+    if (digits.startsWith('00')) {
+      digits = digits.slice(2);
+    } else if (!hasPlus && digits.startsWith('0')) {
+      digits = `${defaultCc}${digits.slice(1)}`;
+    } else if (!hasPlus && digits.length === 9 && defaultCc === '27') {
+      digits = `${defaultCc}${digits}`;
+    }
+    if (digits.length < 8 || digits.length > 15) return null;
+    return digits;
+  }
+
+  function buildServerRepairMessage(params: {
+    businessName: string;
+    storeName: string;
+    customerName: string;
+    ticketNo: string;
+    brand: string;
+    modelName: string;
+    modelCode: string;
+    status: string;
+    totalPrice: number;
+    balanceDue: number;
+    currencySymbol: string;
+    customMessage?: string;
+  }): string {
+    const custom = params.customMessage
+      ? String(params.customMessage)
+          .replace(/\r\n/g, '\n')
+          .replace(/[^\S\n]+/g, ' ')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+          .slice(0, 1000)
+      : '';
+    if (custom) return custom;
+
+    const shop = params.storeName || params.businessName || 'Repair Centre';
+    const device = [params.brand, params.modelName].filter(Boolean).join(' ').trim() || 'your device';
+    const codePart = params.modelCode ? ` (${params.modelCode})` : '';
+    const balStr = `${params.currencySymbol}${params.balanceDue.toLocaleString('en-ZA', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+    const totalStr = `${params.currencySymbol}${params.totalPrice.toLocaleString('en-ZA', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+
+    const greeting = params.customerName ? `Hi ${params.customerName},` : 'Hello,';
+    const ticketLine = `Ticket: ${params.ticketNo} | Device: ${device}${codePart}`;
+
+    switch (params.status) {
+      case 'intake':
+        return `${greeting}\nWe have received your ${device} for repair at ${shop}.\n${ticketLine}\nQuoted Total: ${totalStr}\nBalance Due: ${balStr}\nWe will update you on WhatsApp as soon as the status changes.`;
+      case 'diagnosing':
+        return `${greeting}\nOur technician at ${shop} is currently diagnosing your ${device}.\n${ticketLine}\nWe will update you shortly with the next step.`;
+      case 'waiting_parts':
+        return `${greeting}\nYour ${device} repair at ${shop} is currently waiting for replacement parts.\n${ticketLine}\nWe will notify you as soon as the part arrives and work resumes.`;
+      case 'in_repair':
+        return `${greeting}\nGood news — your ${device} is now being repaired by our technician at ${shop}.\n${ticketLine}\nWe will message you once it is ready for collection.`;
+      case 'ready':
+        return `${greeting}\nYour ${device} is READY FOR PICKUP at ${shop}!\n${ticketLine}\nBalance Due: ${balStr}\nPlease bring your ticket number or ID when collecting.`;
+      case 'collected':
+        return `${greeting}\nThank you for collecting your ${device} from ${shop}!\n${ticketLine}\nWe appreciate your business.`;
+      case 'cancelled':
+        return `${greeting}\nYour repair ticket at ${shop} has been marked as Cancelled.\n${ticketLine}\nPlease contact or visit ${shop} if you need to collect your device or have questions.`;
+      default:
+        return `${greeting}\nUpdate on your ${device} repair at ${shop}.\n${ticketLine}\nStatus: ${STATUS_LABELS[params.status] || params.status}\nBalance Due: ${balStr}`;
+    }
+  }
+
+  app.get('/api/whatsapp/status', async (req, res) => {
+    const authUser = await verifyFirebaseAuth(req, res);
+    if (!authUser) return;
+
+    const cfg = getWhatsAppConfig();
+    res.json({
+      configured: cfg.configured,
+      defaultCountryCode: cfg.defaultCountryCode,
+      usingTemplate: Boolean(cfg.templateName),
+    });
+  });
+
+  app.post('/api/whatsapp/send-repair-update', async (req, res) => {
+    const authUser = await verifyFirebaseAuth(req, res);
+    if (!authUser) return;
+
+    const cfg = getWhatsAppConfig();
+    if (!cfg.configured) {
+      res.status(503).json({
+        error:
+          'WhatsApp Cloud API is not configured on the server yet. Add WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID in Settings → Secrets.',
+        code: 'WHATSAPP_NOT_CONFIGURED',
+      });
+      return;
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const toDigits = normalizePhoneToE164Digits(String(body.toPhone || ''), cfg.defaultCountryCode);
+    if (!toDigits) {
+      res.status(400).json({ error: 'Invalid customer phone number for WhatsApp.' });
+      return;
+    }
+
+    const rawStatus = cleanText(body.status, 32).toLowerCase();
+    if (!VALID_REPAIR_STATUSES.has(rawStatus)) {
+      res.status(400).json({ error: 'Invalid repair status.' });
+      return;
+    }
+
+    const ticketNo = cleanText(body.ticketNo, 40);
+    if (!ticketNo) {
+      res.status(400).json({ error: 'Ticket number is required.' });
+      return;
+    }
+
+    const customerName = cleanText(body.customerName, 120);
+    const brand = cleanText(body.brand, 60);
+    const modelName = cleanText(body.modelName, 120);
+    const modelCode = cleanText(body.modelCode, 120);
+    const storeName = cleanText(body.storeName, 120);
+    const businessName = cleanText(body.businessName, 120);
+    const currencySymbol = cleanText(body.currencySymbol, 6) || 'R';
+    const rawTotal = Number(body.totalPrice);
+    const rawBalance = Number(body.balanceDue);
+    const totalPrice = Number.isFinite(rawTotal) && rawTotal >= 0 ? Math.min(rawTotal, 10_000_000) : 0;
+    const balanceDue = Number.isFinite(rawBalance) && rawBalance >= 0 ? Math.min(rawBalance, 10_000_000) : 0;
+    const customMessage =
+      typeof body.customMessage === 'string' && body.customMessage.trim()
+        ? body.customMessage.trim().slice(0, 1200)
+        : '';
+
+    const messageText = buildServerRepairMessage({
+      businessName,
+      storeName,
+      customerName,
+      ticketNo,
+      brand,
+      modelName,
+      modelCode,
+      status: rawStatus,
+      totalPrice,
+      balanceDue,
+      currencySymbol,
+      customMessage,
+    });
+
+    const deviceLabel = [brand, modelName].filter(Boolean).join(' ').trim() || 'Device';
+    const statusLabel = STATUS_LABELS[rawStatus] || rawStatus;
+    const balanceText = `${currencySymbol}${balanceDue.toLocaleString('en-ZA', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+
+    const graphPayload = cfg.templateName
+      ? {
+          messaging_product: 'whatsapp',
+          to: toDigits,
+          type: 'template',
+          template: {
+            name: cfg.templateName,
+            language: { code: cfg.templateLang },
+            components: [
+              {
+                type: 'body',
+                parameters: [
+                  { type: 'text', text: customerName || 'Customer' },
+                  { type: 'text', text: ticketNo },
+                  { type: 'text', text: deviceLabel },
+                  { type: 'text', text: statusLabel },
+                  { type: 'text', text: balanceText },
+                ],
+              },
+            ],
+          },
+        }
+      : {
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: toDigits,
+          type: 'text',
+          text: {
+            preview_url: false,
+            body: messageText,
+          },
+        };
+
+    try {
+      const metaUrl = `https://graph.facebook.com/${cfg.apiVersion}/${cfg.phoneNumberId}/messages`;
+      const metaResp = await fetch(metaUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(graphPayload),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      const metaJson = (await metaResp.json().catch(() => ({}))) as {
+        messages?: Array<{ id?: string }>;
+        error?: { message?: string; code?: number };
+      };
+
+      if (!metaResp.ok) {
+        const errMsg = cleanText(metaJson?.error?.message, 200) || `WhatsApp API returned HTTP ${metaResp.status}.`;
+        res.status(502).json({ error: errMsg });
+        return;
+      }
+
+      res.json({
+        sent: true,
+        messageId: metaJson.messages?.[0]?.id || '',
+        to: toDigits,
+      });
+    } catch {
+      res.status(502).json({ error: 'Unable to reach WhatsApp Cloud API right now.' });
+    }
+  });
+
   const isProd = process.env.NODE_ENV === 'production';
   if (isProd) {
     const distDir = path.resolve(__dirname, 'dist');
@@ -416,9 +692,49 @@ async function startServer() {
     });
   } else {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: process.env.DISABLE_HMR === 'true' ? null : undefined,
+      },
       appType: 'spa',
     });
+
+    // Vite 8's /@vite/client unconditionally attempts a WebSocket connection even when
+    // server.hmr and server.ws are false. Skip that connect call in middleware mode.
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) {
+          next();
+          return;
+        }
+        const patched = result.code
+          .replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR disabled: skip WebSocket connect */'
+          )
+          .replace(
+            'setupForwardConsoleHandler(transport, forwardConsole);',
+            '/* HMR disabled: skip forwardConsole WS */'
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("send was called before connect");',
+            'else return;'
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("invoke was called before connect");',
+            'else return undefined;'
+          );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(patched);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   }
 

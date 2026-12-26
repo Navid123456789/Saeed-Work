@@ -620,6 +620,259 @@
         "shipmentStatus", "description", "amount", "receivedAmount",
         "paymentMethod", "notes", "createdAt", "updatedAt"
       ]
+    },
+    "PosProduct": {
+      "title": "PosProduct",
+      "description": "Shared master product catalog across all branches. Wholesale branches share wholesalePrice; retail shops treat wholesalePrice as cost.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["accessories", "parts", "repair_service", "electronics", "gaming", "gadgets"] },
+        "brand": { "type": "string", "maxLength": 80 },
+        "compatibleModels": { "type": "string", "maxLength": 240 },
+        "unit": { "type": "string", "maxLength": 30 },
+        "baseCost": { "type": "number" },
+        "wholesalePrice": { "type": "number" },
+        "defaultRetailPrice": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "sku", "barcode", "name", "category", "brand",
+        "compatibleModels", "unit", "baseCost", "wholesalePrice", "defaultRetailPrice",
+        "notes", "active", "createdAt", "updatedAt"
+      ]
+    },
+    "PosBranchPrice": {
+      "title": "PosBranchPrice",
+      "description": "Per-retail-branch custom selling price override. Effective retail cost is always the shared wholesalePrice.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "division": { "type": "string", "enum": ["wholesale", "retail"] },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellingPrice": { "type": "number" },
+        "minPrice": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "updatedBy", "storeId", "division", "productId",
+        "sellingPrice", "minPrice", "notes", "updatedAt"
+      ]
+    },
+    "PosBranchInventory": {
+      "title": "PosBranchInventory",
+      "description": "Per-branch stock quantity for a shared master product.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "division": { "type": "string", "enum": ["wholesale", "retail"] },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "qty": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "shelfLocation": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "updatedBy", "storeId", "division", "productId",
+        "qty", "reorderLevel", "shelfLocation", "updatedAt"
+      ]
+    },
+    "PosCustomer": {
+      "title": "PosCustomer",
+      "description": "Branch-isolated customer directory managed independently per store.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "division": { "type": "string", "enum": ["wholesale", "retail"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 240 },
+        "customerType": { "type": "string", "enum": ["walkin", "retail", "wholesale", "dealer"] },
+        "balanceOwed": { "type": "number" },
+        "creditLimit": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "storeId", "storeName", "division", "name",
+        "phone", "email", "address", "customerType", "balanceOwed", "creditLimit",
+        "notes", "active", "createdAt", "updatedAt"
+      ]
+    },
+    "PosSale": {
+      "title": "PosSale",
+      "description": "Completed or voided POS sale receipt scoped to a single branch.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "receiptNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "storeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "division": { "type": "string", "enum": ["wholesale", "retail"] },
+        "dateIso": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "year": { "type": "number" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "maxLength": 60 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "grossProfit": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "Card", "EFT", "Split", "Account"] },
+        "amountPaid": { "type": "number" },
+        "changeGiven": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "linkedRepairId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["completed", "voided"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "receiptNo", "storeId", "storeName", "division",
+        "dateIso", "year", "monthKey", "customerId", "customerName", "customerPhone",
+        "items", "subtotal", "discount", "totalAmount", "totalCost", "grossProfit",
+        "paymentMethod", "amountPaid", "changeGiven", "balanceDue", "linkedRepairId",
+        "notes", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "PosRepair": {
+      "title": "PosRepair",
+      "description": "Phone repair job card scoped to a single branch with brand, model name, and back-of-phone model code.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "storeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "division": { "type": "string", "enum": ["wholesale", "retail"] },
+        "dateIso": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "year": { "type": "number" },
+        "monthKey": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-\\d{2}$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "modelName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "modelCode": { "type": "string", "maxLength": 120 },
+        "imeiSerial": { "type": "string", "maxLength": 64 },
+        "faultCategory": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "faultDetails": { "type": "string", "maxLength": 300 },
+        "conditionNotes": { "type": "string", "maxLength": 240 },
+        "technicianName": { "type": "string", "maxLength": 100 },
+        "partsUsed": { "type": "string", "maxLength": 240 },
+        "partsCost": { "type": "number" },
+        "labourPrice": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "depositPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "status": { "type": "string", "enum": ["intake", "diagnosing", "waiting_parts", "in_repair", "ready", "collected", "cancelled"] },
+        "promisedDate": { "type": "string", "maxLength": 10, "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$" },
+        "linkedSaleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "ticketNo", "storeId", "storeName", "division",
+        "dateIso", "year", "monthKey", "customerId", "customerName", "customerPhone",
+        "brand", "modelName", "modelCode", "imeiSerial", "faultCategory", "faultDetails",
+        "conditionNotes", "technicianName", "partsUsed", "partsCost", "labourPrice",
+        "totalPrice", "depositPaid", "balanceDue", "status", "promisedDate",
+        "linkedSaleId", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "PosCustomModel": {
+      "title": "PosCustomModel",
+      "description": "Cashier- and manager-created custom phone models with back-cover codes shared across the Repair Bench.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "series": { "type": "string", "maxLength": 60 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "codes": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "brand", "series", "name", "codes", "createdAt", "updatedAt"
+      ]
+    },
+    "PosInventorySettings": {
+      "title": "PosInventorySettings",
+      "description": "Workspace-wide inventory settings including which wholesale branches are opted out of shared wholesale selling prices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unsharedWholesaleStoreIds": { "type": "array" },
+        "defaultReorderLevel": { "type": "number" },
+        "ownerPinHash": { "type": "string", "maxLength": 128, "pattern": "^[a-f0-9]*$" },
+        "ownerPinSalt": { "type": "string", "maxLength": 128, "pattern": "^[a-f0-9]*$" },
+        "managerPinHash": { "type": "string", "maxLength": 128, "pattern": "^[a-f0-9]*$" },
+        "managerPinSalt": { "type": "string", "maxLength": 128, "pattern": "^[a-f0-9]*$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "updatedBy", "unsharedWholesaleStoreIds", "defaultReorderLevel", "updatedAt"
+      ]
+    },
+    "PosStockMovement": {
+      "title": "PosStockMovement",
+      "description": "Immutable per-branch stock movement and adjustment audit log for each product.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "division": { "type": "string", "enum": ["wholesale", "retail"] },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productSku": { "type": "string", "maxLength": 64 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dateIso": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "type": { "type": "string", "enum": ["sale", "restock", "adjustment", "opening", "return", "void"] },
+        "qtyChange": { "type": "number" },
+        "qtyBefore": { "type": "number" },
+        "qtyAfter": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "reference": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "createdBy", "storeId", "storeName", "division", "productId",
+        "productSku", "productName", "dateIso", "type", "qtyChange", "qtyBefore",
+        "qtyAfter", "unitCost", "unitPrice", "reference", "notes", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -674,6 +927,42 @@
     "/piRecLedger/{entryId}": {
       "schema": { "$ref": "#/entities/PiRecEntry" },
       "description": "Supplier PI Reconciliation Sheet entries (full shipped PIs, split containers, and app supplier payments)."
+    },
+    "/posProducts/{productId}": {
+      "schema": { "$ref": "#/entities/PosProduct" },
+      "description": "Shared master product catalog across all wholesale and retail branches."
+    },
+    "/posBranchPrices/{priceId}": {
+      "schema": { "$ref": "#/entities/PosBranchPrice" },
+      "description": "Per-retail-branch custom selling prices (wholesalePrice is automatically retail cost) and opted-out wholesale branch prices."
+    },
+    "/posBranchInventory/{invId}": {
+      "schema": { "$ref": "#/entities/PosBranchInventory" },
+      "description": "Per-branch stock levels for shared POS products."
+    },
+    "/posCustomers/{customerId}": {
+      "schema": { "$ref": "#/entities/PosCustomer" },
+      "description": "Branch-isolated customer base managed independently by each store."
+    },
+    "/posSales/{saleId}": {
+      "schema": { "$ref": "#/entities/PosSale" },
+      "description": "Branch-isolated POS sales receipts and payment breakdowns."
+    },
+    "/posRepairs/{repairId}": {
+      "schema": { "$ref": "#/entities/PosRepair" },
+      "description": "Branch-isolated phone repair tickets with model names and back-cover codes."
+    },
+    "/posCustomModels/{modelId}": {
+      "schema": { "$ref": "#/entities/PosCustomModel" },
+      "description": "Shared custom phone models added by cashiers or managers when a model is not in the built-in catalog."
+    },
+    "/posInventorySettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PosInventorySettings" },
+      "description": "Singleton inventory settings document at /posInventorySettings/workspace controlling wholesale price sharing."
+    },
+    "/posStockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/PosStockMovement" },
+      "description": "Per-branch immutable stock movement history (adjustments, restocks, opening stock, sales, returns)."
     }
   }
 }

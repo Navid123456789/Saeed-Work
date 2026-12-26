@@ -97,10 +97,11 @@ service cloud.firestore {
 
     function isValidFeatureList(arr) {
       return arr is list &&
-        arr.size() <= 12 &&
+        arr.size() <= 15 &&
         arr.hasOnly([
           'overview', 'daily_sheet', 'sales', 'purchases', 'transactions',
-          'payments', 'rmb_exchange', 'suppliers', 'employees', 'stores', 'warehouse', 'reports'
+          'payments', 'rmb_exchange', 'suppliers', 'employees', 'stores', 'warehouse',
+          'pos', 'pos_catalog', 'repairs', 'reports'
         ]);
     }
 
@@ -559,6 +560,290 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPosProduct(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'sku', 'barcode', 'name', 'category', 'brand',
+          'compatibleModels', 'unit', 'baseCost', 'wholesalePrice', 'defaultRetailPrice',
+          'notes', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'sku', 'barcode', 'name', 'category', 'brand',
+          'compatibleModels', 'unit', 'baseCost', 'wholesalePrice', 'defaultRetailPrice',
+          'notes', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidString(data.sku, 1, 64) &&
+        isValidString(data.barcode, 0, 64) &&
+        isValidString(data.name, 1, 160) &&
+        data.category in ['accessories', 'parts', 'repair_service', 'electronics', 'gaming', 'gadgets'] &&
+        isValidString(data.brand, 0, 80) &&
+        isValidString(data.compatibleModels, 0, 240) &&
+        isValidString(data.unit, 0, 30) &&
+        isValidNum(data.baseCost) && data.baseCost >= 0 &&
+        isValidNum(data.wholesalePrice) && data.wholesalePrice >= 0 &&
+        isValidNum(data.defaultRetailPrice) && data.defaultRetailPrice >= 0 &&
+        isValidString(data.notes, 0, 300) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPosBranchPrice(data) {
+      return data.keys().hasAll([
+          'ownerId', 'updatedBy', 'storeId', 'division', 'productId',
+          'sellingPrice', 'minPrice', 'notes', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'updatedBy', 'storeId', 'division', 'productId',
+          'sellingPrice', 'minPrice', 'notes', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.updatedBy) &&
+        isValidId(data.storeId) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidId(data.productId) &&
+        isValidNum(data.sellingPrice) && data.sellingPrice >= 0 &&
+        isValidNum(data.minPrice) && data.minPrice >= 0 &&
+        isValidString(data.notes, 0, 200) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPosBranchInventory(data) {
+      return data.keys().hasAll([
+          'ownerId', 'updatedBy', 'storeId', 'division', 'productId',
+          'qty', 'reorderLevel', 'shelfLocation', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'updatedBy', 'storeId', 'division', 'productId',
+          'qty', 'reorderLevel', 'shelfLocation', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.updatedBy) &&
+        isValidId(data.storeId) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidId(data.productId) &&
+        isValidNum(data.qty) &&
+        isValidNum(data.reorderLevel) && data.reorderLevel >= 0 &&
+        isValidString(data.shelfLocation, 0, 60) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPosCustomer(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'division', 'name',
+          'phone', 'email', 'address', 'customerType', 'balanceOwed', 'creditLimit',
+          'notes', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'division', 'name',
+          'phone', 'email', 'address', 'customerType', 'balanceOwed', 'creditLimit',
+          'notes', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidId(data.storeId) &&
+        isValidString(data.storeName, 1, 120) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.phone, 0, 60) &&
+        isValidString(data.email, 0, 160) &&
+        isValidString(data.address, 0, 240) &&
+        data.customerType in ['walkin', 'retail', 'wholesale', 'dealer'] &&
+        isValidNum(data.balanceOwed) &&
+        isValidNum(data.creditLimit) && data.creditLimit >= 0 &&
+        isValidString(data.notes, 0, 300) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPosSale(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'receiptNo', 'storeId', 'storeName', 'division',
+          'dateIso', 'year', 'monthKey', 'customerId', 'customerName', 'customerPhone',
+          'items', 'subtotal', 'discount', 'totalAmount', 'totalCost', 'grossProfit',
+          'paymentMethod', 'amountPaid', 'changeGiven', 'balanceDue', 'linkedRepairId',
+          'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'receiptNo', 'storeId', 'storeName', 'division',
+          'dateIso', 'year', 'monthKey', 'customerId', 'customerName', 'customerPhone',
+          'items', 'subtotal', 'discount', 'totalAmount', 'totalCost', 'grossProfit',
+          'paymentMethod', 'amountPaid', 'changeGiven', 'balanceDue', 'linkedRepairId',
+          'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidString(data.receiptNo, 1, 64) &&
+        isValidId(data.storeId) &&
+        isValidString(data.storeName, 1, 120) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.dateIso, 10, 10) &&
+        data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.year is int && data.year >= 1990 && data.year <= 2100 &&
+        isValidString(data.monthKey, 7, 7) &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        isValidString(data.customerId, 0, 128) &&
+        data.customerId.matches('^[a-zA-Z0-9_\\-]*$') &&
+        isValidString(data.customerName, 1, 120) &&
+        isValidString(data.customerPhone, 0, 60) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+        data.items[0] is map &&
+        isValidNum(data.subtotal) &&
+        isValidNum(data.discount) &&
+        isValidNum(data.totalAmount) &&
+        isValidNum(data.totalCost) &&
+        isValidNum(data.grossProfit) &&
+        data.paymentMethod in ['Cash', 'Card', 'EFT', 'Split', 'Account'] &&
+        isValidNum(data.amountPaid) &&
+        isValidNum(data.changeGiven) &&
+        isValidNum(data.balanceDue) &&
+        isValidString(data.linkedRepairId, 0, 128) &&
+        data.linkedRepairId.matches('^[a-zA-Z0-9_\\-]*$') &&
+        isValidString(data.notes, 0, 300) &&
+        data.status in ['completed', 'voided'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPosRepair(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'ticketNo', 'storeId', 'storeName', 'division',
+          'dateIso', 'year', 'monthKey', 'customerId', 'customerName', 'customerPhone',
+          'brand', 'modelName', 'modelCode', 'imeiSerial', 'faultCategory', 'faultDetails',
+          'conditionNotes', 'technicianName', 'partsUsed', 'partsCost', 'labourPrice',
+          'totalPrice', 'depositPaid', 'balanceDue', 'status', 'promisedDate',
+          'linkedSaleId', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'ticketNo', 'storeId', 'storeName', 'division',
+          'dateIso', 'year', 'monthKey', 'customerId', 'customerName', 'customerPhone',
+          'customerEmail', 'brand', 'modelName', 'modelCode', 'imeiSerial', 'faultCategory',
+          'faultDetails', 'conditionNotes', 'technicianName', 'partsUsed', 'partsCost',
+          'labourPrice', 'totalPrice', 'depositPaid', 'balanceDue', 'status', 'promisedDate',
+          'linkedSaleId', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidString(data.ticketNo, 1, 64) &&
+        isValidId(data.storeId) &&
+        isValidString(data.storeName, 1, 120) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidString(data.dateIso, 10, 10) &&
+        data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.year is int && data.year >= 1990 && data.year <= 2100 &&
+        isValidString(data.monthKey, 7, 7) &&
+        data.monthKey.matches('^\\d{4}-\\d{2}$') &&
+        isValidString(data.customerId, 0, 128) &&
+        data.customerId.matches('^[a-zA-Z0-9_\\-]*$') &&
+        isValidString(data.customerName, 1, 120) &&
+        isValidString(data.customerPhone, 0, 60) &&
+        (!('customerEmail' in data) || isValidString(data.customerEmail, 0, 160)) &&
+        isValidString(data.brand, 1, 60) &&
+        isValidString(data.modelName, 1, 120) &&
+        isValidString(data.modelCode, 0, 120) &&
+        isValidString(data.imeiSerial, 0, 64) &&
+        isValidString(data.faultCategory, 1, 80) &&
+        isValidString(data.faultDetails, 0, 300) &&
+        isValidString(data.conditionNotes, 0, 240) &&
+        isValidString(data.technicianName, 0, 100) &&
+        isValidString(data.partsUsed, 0, 240) &&
+        isValidNum(data.partsCost) &&
+        isValidNum(data.labourPrice) &&
+        isValidNum(data.totalPrice) &&
+        isValidNum(data.depositPaid) &&
+        isValidNum(data.balanceDue) &&
+        data.status in ['intake', 'diagnosing', 'waiting_parts', 'in_repair', 'ready', 'collected', 'cancelled'] &&
+        isValidString(data.promisedDate, 0, 10) &&
+        data.promisedDate.matches('^(\\d{4}-\\d{2}-\\d{2})?$') &&
+        isValidString(data.linkedSaleId, 0, 128) &&
+        data.linkedSaleId.matches('^[a-zA-Z0-9_\\-]*$') &&
+        isValidString(data.notes, 0, 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPosCustomModel(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'brand', 'series', 'name', 'codes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'brand', 'series', 'name', 'codes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidString(data.brand, 1, 60) &&
+        isValidString(data.series, 0, 60) &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.codes, 0, 200) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPinDigest(val) {
+      return val is string && val.size() <= 128 && val.matches('^[a-f0-9]*$');
+    }
+
+    function isValidPosInventorySettings(data) {
+      return data.keys().hasAll([
+          'ownerId', 'updatedBy', 'unsharedWholesaleStoreIds', 'defaultReorderLevel', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'updatedBy', 'unsharedWholesaleStoreIds', 'defaultReorderLevel',
+          'ownerPinHash', 'ownerPinSalt', 'managerPinHash', 'managerPinSalt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.updatedBy) &&
+        data.unsharedWholesaleStoreIds is list &&
+        data.unsharedWholesaleStoreIds.size() <= 50 &&
+        (data.unsharedWholesaleStoreIds.size() == 0 || (data.unsharedWholesaleStoreIds[0] is string && data.unsharedWholesaleStoreIds[0].size() <= 128)) &&
+        isValidNum(data.defaultReorderLevel) && data.defaultReorderLevel >= 0 && data.defaultReorderLevel <= 100000 &&
+        (!('ownerPinHash' in data) || isValidPinDigest(data.ownerPinHash)) &&
+        (!('ownerPinSalt' in data) || isValidPinDigest(data.ownerPinSalt)) &&
+        (!('managerPinHash' in data) || isValidPinDigest(data.managerPinHash)) &&
+        (!('managerPinSalt' in data) || isValidPinDigest(data.managerPinSalt)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isUnsharedWholesaleStore(storeId) {
+      return exists(/databases/$(database)/documents/posInventorySettings/workspace) &&
+        storeId in get(/databases/$(database)/documents/posInventorySettings/workspace).data.unsharedWholesaleStoreIds;
+    }
+
+    function isValidPosStockMovement(data) {
+      return data.keys().hasAll([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'division', 'productId',
+          'productSku', 'productName', 'dateIso', 'type', 'qtyChange', 'qtyBefore',
+          'qtyAfter', 'unitCost', 'unitPrice', 'reference', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'createdBy', 'storeId', 'storeName', 'division', 'productId',
+          'productSku', 'productName', 'dateIso', 'type', 'qtyChange', 'qtyBefore',
+          'qtyAfter', 'unitCost', 'unitPrice', 'reference', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.createdBy) &&
+        isValidId(data.storeId) &&
+        isValidString(data.storeName, 1, 120) &&
+        data.division in ['wholesale', 'retail'] &&
+        isValidId(data.productId) &&
+        isValidString(data.productSku, 0, 64) &&
+        isValidString(data.productName, 1, 160) &&
+        isValidString(data.dateIso, 10, 10) &&
+        data.dateIso.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.type in ['sale', 'restock', 'adjustment', 'opening', 'return', 'void'] &&
+        isValidNum(data.qtyChange) &&
+        isValidNum(data.qtyBefore) &&
+        isValidNum(data.qtyAfter) &&
+        isValidNum(data.unitCost) && data.unitCost >= 0 &&
+        isValidNum(data.unitPrice) && data.unitPrice >= 0 &&
+        isValidString(data.reference, 0, 100) &&
+        isValidString(data.notes, 0, 300) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // ===== Workspace Config =====
     match /config/{configId} {
       allow get: if isValidId(configId) && configId == 'workspace' && (
@@ -1007,6 +1292,363 @@ service cloud.firestore {
           'linkedRmbEntryId', 'linkedRmbAmount', 'notes', 'updatedAt'
         ]);
       allow delete: if isValidId(entryId) && isOwner();
+    }
+
+    // ===== Shared POS Master Products Catalog =====
+    match /posProducts/{productId} {
+      allow get: if isValidId(productId) && (
+        (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        staffHasAnyFeature(['pos', 'pos_catalog', 'repairs'])
+      );
+      allow list: if (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        staffHasAnyFeature(['pos', 'pos_catalog', 'repairs']);
+      // Only Owner and Wholesale Managers may create or edit shared master products & wholesale prices.
+      // Retail shops consume wholesalePrice as their effective cost and cannot overwrite it.
+      allow create: if isValidId(productId) &&
+        isVerified() &&
+        isValidPosProduct(incoming()) &&
+        (isOwner() || isWholesaleManager()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(productId) &&
+        isVerified() &&
+        isValidPosProduct(incoming()) &&
+        (isOwner() || isWholesaleManager()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'sku', 'barcode', 'name', 'category', 'brand', 'compatibleModels',
+          'unit', 'baseCost', 'wholesalePrice', 'defaultRetailPrice',
+          'notes', 'active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(productId) && isOwner();
+    }
+
+    // ===== Per-Branch Custom Selling Prices (Retail & Unshared Wholesale) =====
+    match /posBranchPrices/{priceId} {
+      allow get: if isValidId(priceId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'pos_catalog', 'repairs'])
+      );
+      allow list: if (isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      )) || staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'pos_catalog', 'repairs']);
+      allow create: if isValidId(priceId) &&
+        isValidPosBranchPrice(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() ||
+          (isVerified() && isRetailManager() && incoming().division == 'retail' &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (isVerified() && isWholesaleManager() && incoming().division == 'wholesale' &&
+            isUnsharedWholesaleStore(incoming().storeId) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (staffCanEdit() && staffHasStore(incoming().storeId) && staffHasFeature('pos_catalog') &&
+            (incoming().division == 'retail' || isUnsharedWholesaleStore(incoming().storeId)) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId)
+        );
+      allow update: if isValidId(priceId) &&
+        isValidPosBranchPrice(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().storeId == existing().storeId &&
+        incoming().division == existing().division &&
+        incoming().productId == existing().productId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time && (
+          isOwner() ||
+          (isVerified() && isRetailManager() && existing().division == 'retail') ||
+          (isVerified() && isWholesaleManager() && existing().division == 'wholesale' &&
+            isUnsharedWholesaleStore(existing().storeId)) ||
+          (staffCanEdit() && staffHasStore(existing().storeId) && staffHasFeature('pos_catalog') &&
+            (existing().division == 'retail' || isUnsharedWholesaleStore(existing().storeId)))
+        ) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedBy', 'sellingPrice', 'minPrice', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(priceId) && (
+        isOwner() ||
+        (isVerified() && isRetailManager() && existing().division == 'retail') ||
+        (isVerified() && isWholesaleManager() && existing().division == 'wholesale' &&
+          isUnsharedWholesaleStore(existing().storeId))
+      );
+    }
+
+    // ===== Per-Branch POS Inventory =====
+    match /posBranchInventory/{invId} {
+      allow get: if isValidId(invId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'pos_catalog', 'repairs'])
+      );
+      allow list: if (isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      )) || staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'pos_catalog', 'repairs']);
+      allow create: if isValidId(invId) &&
+        isValidPosBranchInventory(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() ||
+          (isVerified() && canAccessDivision(incoming().division) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (staffCanEdit() && staffHasStore(incoming().storeId) &&
+            staffHasAnyFeature(['pos', 'pos_catalog', 'repairs']) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId)
+        );
+      allow update: if isValidId(invId) &&
+        isValidPosBranchInventory(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().storeId == existing().storeId &&
+        incoming().division == existing().division &&
+        incoming().productId == existing().productId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        ((isVerified() && canAccessDivision(existing().division)) ||
+          (staffCanEdit() && staffHasStore(existing().storeId) &&
+            staffHasAnyFeature(['pos', 'pos_catalog', 'repairs']))) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedBy', 'qty', 'reorderLevel', 'shelfLocation', 'updatedAt'
+        ]);
+      allow delete: if isValidId(invId) && isOwner();
+    }
+
+    // ===== Branch-Isolated POS Customers =====
+    match /posCustomers/{customerId} {
+      allow get: if isValidId(customerId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'repairs'])
+      );
+      allow list: if (isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      )) || staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'repairs']);
+      allow create: if isValidId(customerId) &&
+        isValidPosCustomer(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() ||
+          (isVerified() && canAccessDivision(incoming().division) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (staffCanEdit() && staffHasStore(incoming().storeId) &&
+            staffHasAnyFeature(['pos', 'repairs']) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId)
+        );
+      allow update: if isValidId(customerId) &&
+        isValidPosCustomer(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().storeId == existing().storeId &&
+        incoming().division == existing().division &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        ((isVerified() && canAccessDivision(existing().division)) ||
+          (staffCanEdit() && staffHasStore(existing().storeId) &&
+            staffHasAnyFeature(['pos', 'repairs']))) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'phone', 'email', 'address', 'customerType',
+          'balanceOwed', 'creditLimit', 'notes', 'active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(customerId) && isOwner();
+    }
+
+    // ===== Branch-Isolated POS Sales Receipts =====
+    match /posSales/{saleId} {
+      allow get: if isValidId(saleId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'repairs'])
+      );
+      allow list: if (isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      )) || staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'repairs']);
+      allow create: if isValidId(saleId) &&
+        isValidPosSale(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() ||
+          (isVerified() && canAccessDivision(incoming().division) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (staffCanEdit() && staffHasStore(incoming().storeId) &&
+            staffHasFeature('pos') &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId)
+        );
+      allow update: if isValidId(saleId) &&
+        isValidPosSale(incoming()) &&
+        isVerified() &&
+        canAccessDivision(existing().division) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().storeId == existing().storeId &&
+        incoming().division == existing().division &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']);
+      allow delete: if isValidId(saleId) && isOwner();
+    }
+
+    // ===== Branch-Isolated Phone Repair Tickets =====
+    match /posRepairs/{repairId} {
+      allow get: if isValidId(repairId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'repairs'])
+      );
+      allow list: if (isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      )) || staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'repairs']);
+      allow create: if isValidId(repairId) &&
+        isValidPosRepair(incoming()) &&
+        isValidString(incoming().customerPhone, 1, 60) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() ||
+          (isVerified() && canAccessDivision(incoming().division) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (staffCanEdit() && staffHasStore(incoming().storeId) &&
+            staffHasAnyFeature(['pos', 'repairs']) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId)
+        );
+      allow update: if isValidId(repairId) &&
+        isValidPosRepair(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().storeId == existing().storeId &&
+        incoming().division == existing().division &&
+        incoming().ticketNo == existing().ticketNo &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        ((isVerified() && canAccessDivision(existing().division)) ||
+          (staffCanEdit() && staffHasStore(existing().storeId) &&
+            staffHasAnyFeature(['pos', 'repairs']))) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'customerId', 'customerName', 'customerPhone', 'customerEmail', 'brand', 'modelName',
+          'modelCode', 'imeiSerial', 'faultCategory', 'faultDetails', 'conditionNotes',
+          'technicianName', 'partsUsed', 'partsCost', 'labourPrice', 'totalPrice',
+          'depositPaid', 'balanceDue', 'status', 'promisedDate', 'linkedSaleId', 'notes',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(repairId) && isOwner();
+    }
+
+    // ===== Shared Custom Phone Models (Cashier/Manager Additions) =====
+    match /posCustomModels/{modelId} {
+      allow get: if isValidId(modelId) && (
+        (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        staffHasAnyFeature(['pos', 'pos_catalog', 'repairs'])
+      );
+      allow list: if (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        staffHasAnyFeature(['pos', 'pos_catalog', 'repairs']);
+      allow create: if isValidId(modelId) &&
+        isValidPosCustomModel(incoming()) &&
+        ((isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+          (staffCanEdit() && staffHasAnyFeature(['pos', 'repairs']))) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(modelId) &&
+        isValidPosCustomModel(incoming()) &&
+        isVerified() && (isOwner() || isWholesaleManager() || isRetailManager()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'brand', 'series', 'name', 'codes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(modelId) && isOwner();
+    }
+
+    // ===== Inventory Settings (Wholesale Price Sharing Toggles) =====
+    match /posInventorySettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'workspace' && (
+        (isVerified() && (isOwner() || isWholesaleManager() || isRetailManager())) ||
+        staffHasAnyFeature(['pos', 'pos_catalog', 'repairs'])
+      );
+      allow list: if false;
+      allow create: if isValidId(settingId) && settingId == 'workspace' &&
+        isVerified() &&
+        isValidPosInventorySettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          isOwner() ||
+          (isWholesaleManager() && !('ownerPinHash' in incoming()) && !('ownerPinSalt' in incoming())) ||
+          (isRetailManager() &&
+            incoming().unsharedWholesaleStoreIds.size() == 0 &&
+            incoming().defaultReorderLevel == 5 &&
+            !('ownerPinHash' in incoming()) &&
+            !('ownerPinSalt' in incoming()))
+        );
+      allow update: if isValidId(settingId) && settingId == 'workspace' &&
+        isVerified() &&
+        isValidPosInventorySettings(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (
+          (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'updatedBy', 'unsharedWholesaleStoreIds', 'defaultReorderLevel',
+            'ownerPinHash', 'ownerPinSalt', 'managerPinHash', 'managerPinSalt', 'updatedAt'
+          ])) ||
+          (isWholesaleManager() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'updatedBy', 'unsharedWholesaleStoreIds', 'defaultReorderLevel',
+            'managerPinHash', 'managerPinSalt', 'updatedAt'
+          ])) ||
+          (isRetailManager() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'updatedBy', 'managerPinHash', 'managerPinSalt', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(settingId) && isOwner();
+    }
+
+    // ===== Branch-Scoped Immutable Stock Movements Audit Log =====
+    match /posStockMovements/{movementId} {
+      allow get: if isValidId(movementId) && (
+        (isVerified() && canAccessDivision(existing().division)) ||
+        staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'pos_catalog', 'repairs'])
+      );
+      allow list: if (isVerified() && (
+        isOwner() ||
+        (existing().division == 'wholesale' && isWholesaleManager()) ||
+        (existing().division == 'retail' && isRetailManager())
+      )) || staffHasStoreAndAnyFeature(existing().storeId, ['pos', 'pos_catalog', 'repairs']);
+      allow create: if isValidId(movementId) &&
+        isValidPosStockMovement(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/stores/$(incoming().storeId)) &&
+        get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.division == incoming().division && (
+          isOwner() ||
+          (isVerified() && canAccessDivision(incoming().division) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId) ||
+          (staffCanEdit() && staffHasStore(incoming().storeId) &&
+            staffHasAnyFeature(['pos', 'pos_catalog', 'repairs']) &&
+            incoming().ownerId == get(/databases/$(database)/documents/stores/$(incoming().storeId)).data.ownerId)
+        );
+      allow update: if false;
+      allow delete: if isValidId(movementId) && isOwner();
     }
   }
 }

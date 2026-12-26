@@ -14,6 +14,9 @@ export type StaffFeatureKey =
   | 'employees'
   | 'stores'
   | 'warehouse'
+  | 'pos'
+  | 'pos_catalog'
+  | 'repairs'
   | 'reports';
 
 export type Division = 'wholesale' | 'retail' | 'unassigned';
